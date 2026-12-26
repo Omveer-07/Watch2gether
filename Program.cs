@@ -8,16 +8,16 @@ while (true)
     switch (ShowMainMenu())
     {
         case "Browse Local Movies":
-            ShowPlaceholder("Browsing your Downloads folder is coming soon.");
+            BrowseLocalMovies();
             break;
         case "Host Room":
-            ShowPlaceholder("Creating a watch room is coming soon.");
+            ShowMessage("Creating a watch room is coming soon.");
             break;
         case "Join Room":
-            ShowPlaceholder("Joining a room with a code is coming soon.");
+            ShowMessage("Joining a room with a code is coming soon.");
             break;
         case "Settings":
-            ShowPlaceholder("Playback settings are coming soon.");
+            ShowMessage("Playback settings are coming soon.");
             break;
         case "Exit":
             AnsiConsole.WriteLine("Thanks for using Watch2Gether. Goodbye!");
@@ -46,7 +46,58 @@ static string ShowMainMenu()
             .AddChoices("Browse Local Movies", "Host Room", "Join Room", "Settings", "Exit"));
 }
 
-static void ShowPlaceholder(string message)
+static void BrowseLocalMovies()
+{
+    AnsiConsole.Clear();
+    const string back = "Back to main menu";
+    List<string> movies;
+    try
+    {
+        movies = MovieDiscovery.FindMovies(MovieDiscovery.GetDownloadsFolder());
+    }
+    catch (DirectoryNotFoundException)
+    {
+        ShowMessage("Downloads folder not found. Check its location and try again.");
+        return;
+    }
+    catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException)
+    {
+        ShowMessage("Access denied. Check your permissions for Downloads.");
+        return;
+    }
+    catch (IOException error)
+    {
+        ShowMessage($"Could not read Downloads. {error.Message}");
+        return;
+    }
+
+    if (movies.Count == 0)
+    {
+        ShowMessage("No supported videos found in Downloads.");
+        return;
+    }
+
+    var selected = AnsiConsole.Prompt(
+        new SelectionPrompt<string>()
+            .Title("[bold]Movies in Downloads[/]")
+            .PageSize(10)
+            .UseConverter(path => Markup.Escape(Path.GetFileName(path)))
+            .AddChoices(movies.Append(back)));
+
+    if (selected == back)
+    {
+        return;
+    }
+
+    AnsiConsole.WriteLine($"Opening {selected}");
+    var playbackError = MediaPlayerService.Play(selected);
+    if (playbackError is not null)
+    {
+        ShowMessage(playbackError);
+    }
+}
+
+static void ShowMessage(string message)
 {
     AnsiConsole.WriteLine(message);
     AnsiConsole.MarkupLine("[grey]Press any key to return to the menu.[/]");
