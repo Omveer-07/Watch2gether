@@ -1,5 +1,12 @@
 using Spectre.Console;
 
+if (Console.IsInputRedirected || Console.IsOutputRedirected)
+{
+    Console.Error.WriteLine("Run Watch2Gether in an interactive terminal to use the menu and controls.");
+    Environment.ExitCode = 1;
+    return;
+}
+
 while (true)
 {
     AnsiConsole.Clear();
@@ -8,7 +15,7 @@ while (true)
     switch (ShowMainMenu())
     {
         case "Browse Local Movies":
-            BrowseLocalMovies();
+            await BrowseLocalMoviesAsync();
             break;
         case "Host Room":
             ShowMessage("Creating a watch room is coming soon.");
@@ -46,7 +53,7 @@ static string ShowMainMenu()
             .AddChoices("Browse Local Movies", "Host Room", "Join Room", "Settings", "Exit"));
 }
 
-static void BrowseLocalMovies()
+static async Task BrowseLocalMoviesAsync()
 {
     AnsiConsole.Clear();
     const string back = "Back to main menu";
@@ -90,7 +97,7 @@ static void BrowseLocalMovies()
     }
 
     AnsiConsole.WriteLine($"Opening {selected}");
-    var playbackError = MediaPlayerService.Play(selected);
+    var playbackError = await MediaPlayerService.PlayAsync(selected);
     if (playbackError is not null)
     {
         ShowMessage(playbackError);

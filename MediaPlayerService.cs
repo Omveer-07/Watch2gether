@@ -4,17 +4,22 @@ using System.Diagnostics;
 static class MediaPlayerService
 {
     // A null result means playback finished without an error.
-    public static string? Play(string moviePath)
+    public static async Task<string?> PlayAsync(string moviePath)
     {
         if (!File.Exists(moviePath))
         {
             return "The selected movie is missing or inaccessible. Browse Downloads again.";
         }
 
+        var pipeName = $"watch2gether-{Guid.NewGuid():N}";
         var startInfo = new ProcessStartInfo("mpv")
         {
             UseShellExecute = false,
-            ArgumentList = { "--no-terminal", "--no-idle", "--keep-open=no", "--", moviePath }
+            ArgumentList =
+            {
+                "--no-terminal", "--no-idle", "--keep-open=no",
+                $@"--input-ipc-server=\\.\pipe\{pipeName}", "--", moviePath
+            }
         };
 
         try
@@ -25,13 +30,24 @@ static class MediaPlayerService
                 return "Could not start mpv.";
             }
 
-            player.WaitForExit();
-            return player.ExitCode switch
+            try
             {
-                0 => null,
-                2 => "mpv could not open the movie. Check that the file is readable and valid.",
-                _ => $"Playback failed (mpv exit code {player.ExitCode})."
-            };
+                var error = await ControlPlayerAsync(player, pipeName);
+                return error ?? (player.ExitCode switch
+                {
+                    0 => null,
+                    2 => "mpv could not open the movie. Check that the file is readable and valid.",
+                    _ => $"Playback failed (mpv exit code {player.ExitCode})."
+                });
+            }
+            finally
+            {
+                if (!player.HasExited)
+                {
+                    player.Kill();
+                    await player.WaitForExitAsync();
+                }
+            }
         }
         catch (Win32Exception error) when (error.NativeErrorCode is 2 or 3)
         {
@@ -41,5 +57,56 @@ static class MediaPlayerService
         {
             return $"Could not run mpv. {error.Message}";
         }
+        catch (Exception error)
+        {
+            return $"Unexpected playback error. {error.Message}";
+        }
+    }
+
+    private static async Task<string?> ControlPlayerAsync(Process player, string pipeName)
+    {
+        using var session = new CancellationTokenSource();
+        using var ipc = new MpvIpc(pipeName);
+        void Cancel(object? sender, ConsoleCancelEventArgs args)
+        {
+            args.Cancel = true;
+            session.Cancel();
+        }
+
+        void OnExit(object? sender, EventArgs args) => session.Cancel();
+
+        try
+        {
+            Console.CancelKeyPress += Cancel;
+            player.Exited += OnExit;
+            player.EnableRaisingEvents = true;
+            await ipc.ConnectAsync(session.Token);
+            await PlaybackControls.RunAsync(ipc, session.Token);
+            return await ExitedAsync(player) ? null : "mpv did not stop in time.";
+        }
+        catch (Exception error) when (error is IOException or TimeoutException or MpvCommandException or
+            OperationCanceledException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            // Normal playback also closes the pipe, sometimes just before the process exits.
+            if (await ExitedAsync(player))
+            {
+                return null;
+            }
+            return session.IsCancellationRequested
+                ? "Playback cancelled."
+                : $"Lost contact with mpv. {error.Message}";
+        }
+        finally
+        {
+            Console.CancelKeyPress -= Cancel;
+            player.Exited -= OnExit;
+        }
+    }
+
+    private static async Task<bool> ExitedAsync(Process player)
+    {
+        var exit = player.WaitForExitAsync();
+        await Task.WhenAny(exit, Task.Delay(1500));
+        return player.HasExited;
     }
 }
