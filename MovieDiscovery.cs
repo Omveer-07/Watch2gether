@@ -1,6 +1,11 @@
 static class MovieDiscovery
 {
-    private static readonly string[] VideoExtensions = [".mp4", ".mkv", ".avi", ".mov", ".webm"];
+    private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".3g2", ".3gp", ".asf", ".avi", ".divx", ".f4v", ".flv", ".m2ts",
+        ".m2v", ".m4v", ".mkv", ".mov", ".mp4", ".mpe", ".mpeg", ".mpg",
+        ".mts", ".mxf", ".ogv", ".rm", ".rmvb", ".ts", ".vob", ".webm", ".wmv"
+    };
 
     public static string GetDownloadsFolder()
     {
@@ -27,9 +32,17 @@ static class MovieDiscovery
 
     public static List<string> FindMovies(string folder)
     {
-        return Directory.EnumerateFiles(folder)
-            .Where(path => VideoExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint // Avoid junction and symlink loops.
+        };
+
+        return Directory.EnumerateFiles(folder, "*", options)
+            .Where(path => VideoExtensions.Contains(Path.GetExtension(path)))
             .OrderBy(path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
+            .ThenBy(path => path, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
 }

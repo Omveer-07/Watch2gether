@@ -18,6 +18,10 @@ static class MediaPlayerService
             ArgumentList =
             {
                 "--no-terminal", "--no-idle", "--keep-open=no",
+                // Match the terminal controls when the mpv window has keyboard focus.
+                "--volume-max=100",
+                "--input-commands-append=keybind UP \"add volume 5\"",
+                "--input-commands-append=keybind DOWN \"add volume -5\"",
                 $@"--input-ipc-server=\\.\pipe\{pipeName}", "--", moviePath
             }
         };

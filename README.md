@@ -17,9 +17,23 @@ Join Room and Settings are placeholders.
 
 ## Play a movie
 
-Put a movie directly in Downloads. Use the arrow keys and Enter to choose
-**Browse Local Movies**, then select a file. The app skips subfolders.
-It supports .mp4, .mkv, .avi, .mov and .webm in any letter case.
+Put a movie in Downloads or one of its subfolders. Use the arrow keys and
+Enter to choose **Browse Local Movies**, then select a file. Scroll past
+the first ten entries to see more. The scan skips inaccessible folders
+and reparse points such as junctions and symbolic links.
+
+Discovery ignores file dates and matches these extensions in any letter case.
+
+```text
+.3g2  .3gp  .asf  .avi  .divx  .f4v  .flv  .m2ts
+.m2v  .m4v  .mkv  .mov  .mp4   .mpe  .mpeg .mpg
+.mts  .mxf  .ogv  .rm   .rmvb  .ts   .vob  .webm  .wmv
+```
+
+The scan checks filenames only. For example, a TypeScript file ending in
+`.ts` can appear alongside MPEG transport streams. Playback depends on
+the file contents and your mpv build.
+
 Focus the terminal
 to use these controls while watching the position, duration and volume.
 
@@ -27,7 +41,7 @@ to use these controls while watching the position, duration and volume.
 | --- | --- |
 | Space | Pause or resume |
 | Left / Right | Seek backward or forward 10 seconds |
-| Up / Down | Raise or lower volume by 5 |
+| Up / Down | Raise or lower volume by 5, within 0–100, in either window |
 | Q | Stop and return to the main menu |
 
 The menu also returns when playback ends or you close the video window.
@@ -46,3 +60,18 @@ development or publish the single Windows executable with PowerShell.
 dotnet publish -c Release -r win-x64 -p:PublishProfile=Windows
 .\artifacts\win-x64\Watch2Gether.exe
 ```
+
+## Check the local SignalR server
+
+Local playback works without a server. To test communication, open two
+PowerShell terminals in the project directory with the .NET 10 SDK installed.
+
+1. Start the server with `dotnet run --project Server`.
+2. In the second terminal, run `dotnet run -- --check-server`.
+3. Look for `Pong` and a clean disconnect. Press Ctrl+C in the first terminal
+   to stop the server.
+
+The server listens only on this computer at `http://127.0.0.1:5178`.
+The client connects to `/watch`, calls `Ping` and exits with code 0 on
+success or 1 on failure. The server logs connections and disconnections.
+The check sends no movie paths, playback state or media.

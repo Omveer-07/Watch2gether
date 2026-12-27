@@ -1,5 +1,11 @@
 using Spectre.Console;
 
+if (args is ["--check-server"])
+{
+    Environment.ExitCode = await ServerConnection.CheckAsync() ? 0 : 1;
+    return;
+}
+
 if (Console.IsInputRedirected || Console.IsOutputRedirected)
 {
     Console.Error.WriteLine("Run Watch2Gether in an interactive terminal to use the menu and controls.");
@@ -58,9 +64,11 @@ static async Task BrowseLocalMoviesAsync()
     AnsiConsole.Clear();
     const string back = "Back to main menu";
     List<string> movies;
+    string downloads;
     try
     {
-        movies = MovieDiscovery.FindMovies(MovieDiscovery.GetDownloadsFolder());
+        downloads = MovieDiscovery.GetDownloadsFolder();
+        movies = MovieDiscovery.FindMovies(downloads);
     }
     catch (DirectoryNotFoundException)
     {
@@ -88,7 +96,7 @@ static async Task BrowseLocalMoviesAsync()
         new SelectionPrompt<string>()
             .Title("[bold]Movies in Downloads[/]")
             .PageSize(10)
-            .UseConverter(path => Markup.Escape(Path.GetFileName(path)))
+            .UseConverter(path => path == back ? back : Markup.Escape(Path.GetRelativePath(downloads, path)))
             .AddChoices(movies.Append(back)));
 
     if (selected == back)
