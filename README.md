@@ -1,8 +1,8 @@
 # Watch2Gether
 
 Watch2Gether plays local movies on Windows x64. The terminal displays the
-menu and controls while mpv opens a separate video window. Host Room,
-Join Room and Settings are placeholders.
+menu and controls while mpv opens a separate video window. Settings
+is a placeholder.
 
 ## Install on Windows x64
 
@@ -61,17 +61,32 @@ dotnet publish -c Release -r win-x64 -p:PublishProfile=Windows
 .\artifacts\win-x64\Watch2Gether.exe
 ```
 
+## Try rooms on localhost
+
+Start `dotnet run --project Server` and open two more terminals in the
+project folder. Run `dotnet run` in each.
+
+1. Select **Host Room**, enter a display name and note the six-character code.
+2. Select **Join Room** in the second client. Enter a different name and
+   the code. Both screens show the host and update the participant list.
+3. Press **L** to leave. The room closes when the host leaves or disconnects.
+
+Rooms exist in server memory until closed or the server stops. Codes are
+case-insensitive. This local test handles membership only. Video streaming
+and synchronized playback are not implemented.
+
 ## Check the local SignalR server
 
 Local playback works without a server. To test communication, open two
 PowerShell terminals in the project directory with the .NET 10 SDK installed.
 
 1. Start the server with `dotnet run --project Server`.
-2. In the second terminal, run `dotnet run -- --check-server`.
-3. Look for `Pong` and a clean disconnect. Press Ctrl+C in the first terminal
+2. In the second terminal, run `dotnet run` and choose **Test Server Connection**.
+3. Check for `Pong` and match the connection ID with the server's connect
+   and disconnect logs. Press any key to return to the menu. Press Ctrl+C in the first terminal
    to stop the server.
 
 The server listens only on this computer at `http://127.0.0.1:5178`.
-The client connects to `/watch`, calls `Ping` and exits with code 0 on
-success or 1 on failure. The server logs connections and disconnections.
+The client connects to `/watch` and calls `Ping`. For a command-line check,
+`dotnet run -- --check-server` exits with code 0 on success or 1 on failure.
 The check sends no movie paths, playback state or media.

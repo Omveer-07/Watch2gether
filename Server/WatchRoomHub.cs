@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.SignalR;
 
-public sealed class WatchRoomHub(ILogger<WatchRoomHub> logger) : Hub
+public sealed class WatchRoomHub(RoomManager rooms, ILogger<WatchRoomHub> logger) : Hub
 {
     public override Task OnConnectedAsync()
     {
@@ -10,13 +10,21 @@ public sealed class WatchRoomHub(ILogger<WatchRoomHub> logger) : Hub
 
     public string Ping() => "Pong";
 
-    public override Task OnDisconnectedAsync(Exception? exception)
+    public Task<string?> HostRoom(string name) => rooms.EnterAsync(Context.ConnectionId, name, null);
+
+    public Task<string?> JoinRoom(string code, string name) =>
+        rooms.EnterAsync(Context.ConnectionId, name, code ?? "");
+
+    public Task LeaveRoom() => rooms.LeaveAsync(Context.ConnectionId);
+
+    public override async Task OnDisconnectedAsync(Exception? exception)
     {
         if (exception is null)
             logger.LogInformation("Client {Id} disconnected", Context.ConnectionId);
         else
             logger.LogWarning(exception, "Client {Id} lost connection", Context.ConnectionId);
 
-        return base.OnDisconnectedAsync(exception);
+        await rooms.LeaveAsync(Context.ConnectionId);
+        await base.OnDisconnectedAsync(exception);
     }
 }

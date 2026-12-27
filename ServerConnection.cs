@@ -4,11 +4,11 @@ static class ServerConnection
 {
     private const string HubUrl = "http://127.0.0.1:5178/watch";
 
+    public static HubConnection Create() => new HubConnectionBuilder().WithUrl(HubUrl).Build();
+
     public static async Task<bool> CheckAsync()
     {
-        await using var connection = new HubConnectionBuilder()
-            .WithUrl(HubUrl)
-            .Build();
+        var connection = Create();
 
         connection.Closed += error =>
         {
@@ -20,12 +20,13 @@ static class ServerConnection
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         try
         {
+            Console.WriteLine($"Connecting to {HubUrl}");
             await connection.StartAsync(timeout.Token);
-            Console.WriteLine($"Connected to {HubUrl}");
+            Console.WriteLine($"State: {connection.State}");
+            Console.WriteLine($"Connection ID: {connection.ConnectionId}");
+            Console.WriteLine("Sending Ping...");
             var reply = await connection.InvokeAsync<string>("Ping", timeout.Token);
-            Console.WriteLine($"Ping received {reply}");
-            await connection.StopAsync(timeout.Token);
-            Console.WriteLine("Disconnected.");
+            Console.WriteLine(reply == "Pong" ? "Received Pong." : $"Unexpected response: {reply}");
             return reply == "Pong";
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
@@ -35,6 +36,11 @@ static class ServerConnection
         catch (Exception error)
         {
             Console.Error.WriteLine($"Server check failed. {error.Message}");
+        }
+        finally
+        {
+            await connection.DisposeAsync();
+            Console.WriteLine($"State: {connection.State}");
         }
 
         return false;

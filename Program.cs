@@ -18,19 +18,25 @@ while (true)
     AnsiConsole.Clear();
     ShowBanner();
 
-    switch (ShowMainMenu())
+    var choice = ShowMainMenu();
+    switch (choice)
     {
         case "Browse Local Movies":
             await BrowseLocalMoviesAsync();
             break;
         case "Host Room":
-            ShowMessage("Creating a watch room is coming soon.");
-            break;
         case "Join Room":
-            ShowMessage("Joining a room with a code is coming soon.");
+            var result = await RoomScreen.RunAsync(choice == "Host Room");
+            if (result is not null)
+                ShowMessage(result);
             break;
         case "Settings":
             ShowMessage("Playback settings are coming soon.");
+            break;
+        case "Test Server Connection":
+            AnsiConsole.Clear();
+            var passed = await ServerConnection.CheckAsync();
+            ShowMessage(passed ? "Server check passed." : "Check that the local server is running and try again.");
             break;
         case "Exit":
             AnsiConsole.WriteLine("Thanks for using Watch2Gether. Goodbye!");
@@ -56,7 +62,7 @@ static string ShowMainMenu()
         new SelectionPrompt<string>()
             .Title("[bold]Main menu[/]  [grey]Use arrow keys and Enter[/]")
             .HighlightStyle(new Style(Color.Cyan1))
-            .AddChoices("Browse Local Movies", "Host Room", "Join Room", "Settings", "Exit"));
+            .AddChoices("Browse Local Movies", "Host Room", "Join Room", "Settings", "Test Server Connection", "Exit"));
 }
 
 static async Task BrowseLocalMoviesAsync()

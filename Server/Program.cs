@@ -1,5 +1,6 @@
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSignalR();
+builder.Services.AddSingleton<RoomManager>();
 
 var app = builder.Build();
 app.MapGet("/", () => "Watch2Gether server is running.");
