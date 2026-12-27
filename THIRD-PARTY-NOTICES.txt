@@ -37,5 +37,6 @@ corresponding source archive for the compiled player and all its libraries.
 
 Vulkan Loader 1.4.341.0 (x64)
 Copyright (C) 2015-2026, Vulkan Loader contributors.
-Apache License 2.0 and permissive exceptions. See licenses/Vulkan-Loader.txt.
+See licenses/Vulkan-Loader.txt and licenses/VulkanRT-License.txt for the
+Apache 2.0 and MIT terms, copyright holders and component notices.
 https://github.com/KhronosGroup/Vulkan-Loader/tree/vulkan-sdk-1.4.341.0

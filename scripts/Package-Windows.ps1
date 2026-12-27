@@ -1,4 +1,7 @@
-param([string]$VulkanLoader = "$env:SystemRoot\System32\vulkan-1.dll")
+param(
+    [string]$VulkanLoader,
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '1.0.0'
+)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -29,7 +32,7 @@ try {
     }
     foreach ($project in $projects.Keys) {
         $publish = Join-Path $build (Split-Path $project -Parent)
-        dotnet publish $project -r win-x64 -c Release --tl:off -o $publish -p:PublishProfile=Windows
+        dotnet publish $project -r win-x64 -c Release --tl:off -o $publish -p:PublishProfile=Windows "-p:Version=$Version"
         if ($LASTEXITCODE) { throw "Publish failed for $project" }
         Copy-Item -LiteralPath (Join-Path $publish $projects[$project]) -Destination $stage
     }
@@ -40,7 +43,18 @@ try {
     }
     tar.exe -xf $archive -C $player.FullName mpv.exe mpv/fonts.conf
     if ($LASTEXITCODE) { throw 'Could not extract mpv with Windows tar.' }
-    if ((Get-FileHash $VulkanLoader).Hash -ne '32787E00AC6844481812428C496556B9DDBED5E6DBBC93AEFF66350A441F04BB') {
+    $runtimeZip = Get-ReleaseInput 'vulkan-1.4.341.0.zip' 'https://sdk.lunarg.com/sdk/download/1.4.341.0/windows/VulkanRT-X64-1.4.341.0-Components.zip'
+    if ((Get-FileHash $runtimeZip).Hash -ne '20571dcc8292b80a47d68bbbfa4094d87044041f50f4e2e1f326a01e3732b226') {
+        throw 'Vulkan runtime archive SHA-256 mismatch.'
+    }
+    $components = 'VulkanRT-X64-1.4.341.0-Components'
+    tar.exe -xf $runtimeZip -C $build.FullName "$components/x64/vulkan-1.dll" "$components/VulkanRT-License.txt"
+    if ($LASTEXITCODE) { throw 'Could not extract the Vulkan runtime.' }
+    Copy-Item -LiteralPath "$build/$components/VulkanRT-License.txt" -Destination $licenses
+    if (!$VulkanLoader) { $VulkanLoader = "$build/$components/x64/vulkan-1.dll" }
+    if ((Get-FileHash $VulkanLoader).Hash -notin @(
+        '98bc6e33b384f83e8cc36174ce1ba81357611d0cbe03462e1ca58d0663034039',
+        '32787E00AC6844481812428c496556b9ddbed5e6dbbc93aeff66350a441f04bb')) {
         throw 'Supply the verified x64 Vulkan loader 1.4.341.0 or review its hash and license before updating.'
     }
     Copy-Item -LiteralPath $VulkanLoader -Destination "$player/vulkan-1.dll"
@@ -68,20 +82,26 @@ try {
     $runtime = $assets.project.frameworks.'net10.0'.downloadDependencies
     foreach ($dependency in $runtime) {
         if ($dependency.name -notin 'Microsoft.NETCore.App.Runtime.win-x64','Microsoft.AspNetCore.App.Runtime.win-x64') { continue }
-        $version = $dependency.version.Split(',')[0].TrimStart('[')
+        $runtimeVersion = $dependency.version.Split(',')[0].TrimStart('[')
         $id = $dependency.name
         foreach ($name in 'LICENSE.txt','THIRD-PARTY-NOTICES.txt') {
-            Copy-Item -LiteralPath "$packages/$id/$version/$name" -Destination "$licenses/$id-$version-$name"
+            Copy-Item -LiteralPath "$packages/$id/$runtimeVersion/$name" -Destination "$licenses/$id-$runtimeVersion-$name"
         }
     }
     if (@(Get-ChildItem "$licenses/Microsoft*.txt").Count -ne 4) { throw 'Missing runtime notices.' }
     $assets.libraries.PSObject.Properties.Name | Where-Object { $_ -notmatch 'ILLink' } |
         Sort-Object | Set-Content "$licenses/NuGet-packages.txt" -Encoding UTF8
-    Copy-Item -LiteralPath README.md,START-HERE.txt,THIRD-PARTY-NOTICES.txt -Destination $stage
+    Copy-Item -LiteralPath README.md,START-HERE.txt,THIRD-PARTY-NOTICES.txt,install.ps1 -Destination $stage
+    $Version | Set-Content "$stage/VERSION.txt" -Encoding Ascii
     [IO.Compression.ZipFile]::CreateFromDirectory($stage.FullName, "$build/package.zip", [IO.Compression.CompressionLevel]::Optimal, $true)
     Copy-Item -LiteralPath "$build/package.zip" -Destination $zip -Force
+    Copy-Item -LiteralPath install.ps1 -Destination $out -Force
     $hash = (Get-FileHash $zip).Hash.ToLowerInvariant()
     "$hash  Watch2Gether-win-x64.zip" | Set-Content "$zip.sha256" -Encoding Ascii
+    # Keep the WinGet installer metadata tied to the exact release asset.
+    $template = Get-Content "$root/winget/installer.yaml.in" -Raw
+    $template.Replace('@VERSION@', $Version).Replace('@SHA256@', $hash.ToUpperInvariant()) |
+        Set-Content "$out/Omveer-07.Watch2Gether.installer.yaml" -Encoding Ascii
     Get-Item $zip | Select-Object FullName, Length
 } finally {
     Pop-Location

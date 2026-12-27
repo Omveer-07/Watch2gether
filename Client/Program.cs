@@ -4,6 +4,13 @@ using Watch2Gether.Client.Services;
 using Watch2Gether.Client.UI;
 using Watch2Gether.Shared;
 
+if (args is ["--version"])
+{
+    var version = typeof(Program).Assembly.GetName().Version;
+    Console.WriteLine($"Watch2Gether {version?.ToString(3)}");
+    return;
+}
+
 if (args is ["--check-server"])
 {
     Environment.ExitCode = await ServerConnection.CheckAsync() ? 0 : 1;

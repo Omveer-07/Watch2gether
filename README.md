@@ -6,6 +6,44 @@ is a placeholder.
 
 ## Install on Windows x64
 
+### Command line (available after the first stable GitHub Release)
+
+Open a regular PowerShell window. This one command downloads and runs the
+installer from the [latest release](https://github.com/Omveer-07/Watch2gether/releases/latest).
+Only run it if you trust this repository. You can also download and review
+`install.ps1` from the release first.
+
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod 'https://github.com/Omveer-07/Watch2gether/releases/latest/download/install.ps1')))
+```
+
+The installer checks the ZIP against its SHA-256 file and the GitHub asset
+digest when present. These checks catch corruption, not a compromised
+release account. It installs under `%LOCALAPPDATA%\Programs\Watch2Gether`
+and adds that directory to your user PATH. No administrator rights, .NET
+installation or separate mpv installation are needed.
+
+In the same PowerShell session or a newly opened CMD or PowerShell window,
+run `watch2gether --version`, then `watch2gether`. Run `Watch2Gether.Server.exe`
+to host rooms. Restart any open terminal apps if PATH has not refreshed.
+
+Close the client, server and mpv before updating or removing them. Run
+these commands from outside the install directory in PowerShell.
+
+```powershell
+# Update to the latest stable release
+& ([scriptblock]::Create((Invoke-RestMethod 'https://github.com/Omveer-07/Watch2gether/releases/latest/download/install.ps1'))) -Update
+
+# Uninstall locally, even when offline
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "$env:LOCALAPPDATA\Programs\Watch2Gether\install.ps1" -Uninstall
+```
+
+Updates replace the managed app directory and retain `mpv\portable_config`.
+Keep personal files elsewhere. Uninstall removes this directory including
+the player configuration. Your Downloads folder is unaffected.
+
+### Portable ZIP
+
 1. Extract **Watch2Gether-win-x64.zip** using **Extract All**.
 2. Keep the entire folder together, including `mpv\mpv.exe` and its support files.
 3. Open `Watch2Gether.exe`. The optional `Watch2Gether.Server.exe` hosts rooms.
@@ -92,11 +130,36 @@ dotnet publish Server/Watch2Gether.Server.csproj -c Release -r win-x64 -p:Publis
 .\artifacts\win-x64\Watch2Gether.exe
 ```
 
-To assemble the full portable package run `.\scripts\Package-Windows.ps1` in
-64-bit PowerShell on Windows with tar.exe and internet access. Pass
-`-VulkanLoader` if the pinned x64 loader is outside System32. The script
-checks the mpv archive and loader hashes, then writes the ZIP and SHA-256
-file to `artifacts`. See [third-party notices](THIRD-PARTY-NOTICES.txt).
+To assemble a versioned portable package, use 64-bit PowerShell on Windows
+with tar.exe and internet access. The packager verifies the mpv and LunarG
+runtime archives and the loader DLL. An approved local DLL can be supplied
+with `-VulkanLoader`. See [third-party notices](THIRD-PARTY-NOTICES.txt).
+
+```powershell
+.\scripts\Package-Windows.ps1 -Version 1.0.0
+.\scripts\Test-Installer.ps1
+```
+
+For a local installation before a public release, keep the checksum next to
+the ZIP and run `.\install.ps1 -PackagePath .\artifacts\Watch2Gether-win-x64.zip`.
+The test script uses a temporary installation and briefly adds it to user PATH.
+
+### Release process and WinGet
+
+Run **Actions > Package Windows CLI** with a version such as `1.0.0`. By
+default the workflow only uploads build artifacts. On master, selecting
+the draft option also creates an unpublished GitHub Release with tag
+`v1.0.0`, the ZIP, its checksum and install.ps1. Confirm the release tag,
+asset names, dependency notices and corresponding source availability for
+the GPL-enabled player and libraries before manually publishing. Until the
+first public stable release, the one-command GitHub install cannot work.
+
+The generated `artifacts/Omveer-07.Watch2Gether.installer.yaml` contains the
+versioned URL, nested executable aliases and exact archive hash. For a future
+WinGet submission, confirm the identifier and project license, add version
+and default-locale manifests, validate with `winget validate --manifest <folder>`
+and test a clean installation against the published asset. No WinGet package
+is submitted by this workflow.
 
 ## Try rooms on localhost
 

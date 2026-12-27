@@ -1,0 +1,66 @@
+name: Package Windows CLI
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable version (X.Y.Z)
+        required: true
+        type: string
+      draft:
+        description: Create an unpublished GitHub Release draft after testing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build Watch2Gether.slnx -c Release
+      - run: ./scripts/Test-Connection.ps1
+      - name: Package client, server, player and licenses
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: ./scripts/Package-Windows.ps1 -Version $env:RELEASE_VERSION
+      - name: Test install, update, launch and removal
+        run: ./scripts/Test-Installer.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Windows-x64
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            artifacts/Watch2Gether-win-x64.zip
+            artifacts/Watch2Gether-win-x64.zip.sha256
+            artifacts/install.ps1
+            artifacts/Omveer-07.Watch2Gether.installer.yaml
+
+  draft:
+    needs: package
+    if: inputs.draft && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Windows-x64
+      - name: Create draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          gh release create "v$RELEASE_VERSION" --draft --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Watch2Gether $RELEASE_VERSION" \
+            --generate-notes Watch2Gether-win-x64.zip Watch2Gether-win-x64.zip.sha256 install.ps1

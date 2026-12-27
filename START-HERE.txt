@@ -6,6 +6,12 @@ Choose Extract All and keep the entire Watch2Gether folder together. Do not
 run the program from inside the ZIP. No installer, .NET SDK, separate mpv
 installation, administrator account or PATH change is needed for playback.
 
+Optional command-line installation
+----------------------------------
+Keep the original ZIP and its .sha256 file in the same folder. See README.md
+for the single-command GitHub installer and offline installation steps.
+The installer adds watch2gether to your user PATH for PowerShell and CMD.
+
 Local playback
 --------------
 1. Put a supported movie in Downloads or one of its subfolders.
