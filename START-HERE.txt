@@ -3,8 +3,10 @@ Watch2Gether | Portable Windows x64
 
 Use a fully updated 64-bit Windows 10 or 11 PC with graphics and audio drivers.
 Choose Extract All and keep the entire Watch2Gether folder together. Do not
-run the program from inside the ZIP. No installer, .NET SDK, separate mpv
-installation, administrator account or PATH change is needed for playback.
+run the program from inside the ZIP. The .NET runtime is included.
+For playback install mpv separately or accept the installer prompt.
+Manual command: winget install --id shinchiro.mpv --exact --source winget
+Run Watch2Gether.exe --find-mpv to check detection.
 
 Optional command-line installation
 ----------------------------------
@@ -48,8 +50,6 @@ See README.md for firewall instructions. HTTP is unencrypted. Use a
 trusted private network only. Do not open router ports or expose the
 server to the internet.
 
-Keep mpv\mpv.exe, the DLL and the support folders together. The client
-prefers this player over any installed copy. If files are missing, extract
-the ZIP again. To remove the app, close both programs and delete the
+The server works without mpv. To remove the app, close both programs and delete the
 extracted folder. Windows and .NET may retain temporary runtime files.
 See THIRD-PARTY-NOTICES.txt and licenses for bundled software details.

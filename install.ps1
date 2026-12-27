@@ -21,6 +21,33 @@ $target = Join-Path $parent 'Watch2Gether'
 $marker = '.watch2gether-install'
 $owner = 'Watch2Gether.Windows.x64'
 
+function Install-ExternalPlayer([string]$Client) {
+    $player = & $Client --find-mpv
+    if ($LASTEXITCODE -eq 0 -and $player) {
+        Write-Host "Found mpv at $player"
+        return
+    }
+    $winget = Get-Command winget.exe -CommandType Application -ErrorAction SilentlyContinue
+    if ($winget) {
+        $answer = Read-Host 'Playback needs mpv. Install shinchiro.mpv with WinGet (may request elevation)? [y/N]'
+        if ($answer -match '^(y|yes)$') {
+            & $winget.Source install --id shinchiro.mpv --exact --source winget
+            if ($LASTEXITCODE -eq 0) {
+                $player = & $Client --find-mpv
+                if ($LASTEXITCODE -eq 0 -and $player) {
+                    Write-Host "Found mpv at $player"
+                    return
+                }
+            } else {
+                Write-Warning "WinGet exited with code $LASTEXITCODE."
+            }
+        }
+    } else {
+        Write-Warning 'WinGet is unavailable. Install App Installer or mpv separately.'
+    }
+    Write-Warning 'Playback disabled until mpv is available. Retry with winget install --id shinchiro.mpv --exact --source winget'
+}
+
 function Update-CommandPath([bool]$Remove) {
     # Read the unexpanded string to keep entries such as %USERPROFILE% intact.
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
@@ -94,8 +121,8 @@ function Get-VerifiedPackage([string]$Work) {
     $extract = Join-Path $Work 'extracted'
     [IO.Compression.ZipFile]::ExtractToDirectory($archive, $extract)
     $app = Join-Path $extract 'Watch2Gether'
-    foreach ($file in 'Watch2Gether.exe','Watch2Gether.Server.exe','mpv\mpv.exe','mpv\vulkan-1.dll',
-        'install.ps1','VERSION.txt','THIRD-PARTY-NOTICES.txt','licenses\mpv-GPL-2.txt','licenses\Spectre-MIT.txt') {
+    foreach ($file in 'Watch2Gether.exe','Watch2Gether.Server.exe',
+        'install.ps1','VERSION.txt','THIRD-PARTY-NOTICES.txt','licenses\Spectre-MIT.txt') {
         if (!(Test-Path -LiteralPath (Join-Path $app $file) -PathType Leaf)) { throw "Missing $file in package." }
     }
     $number = (Get-Content -LiteralPath "$app\VERSION.txt" -Raw).Trim()
@@ -143,9 +170,11 @@ try {
             if ($Update -and [version]$number -lt [version]$oldVersion) { throw 'Update would downgrade Watch2Gether.' }
             $config = Join-Path $target 'mpv\portable_config'
             if (Test-Path -LiteralPath $config -PathType Container) {
+                New-Item -ItemType Directory -Path "$app\mpv\portable_config" -Force | Out-Null
                 Get-ChildItem -LiteralPath $config -Force | Copy-Item -Destination "$app\mpv\portable_config" -Recurse -Force
             }
         }
+        Install-ExternalPlayer "$app\Watch2Gether.exe"
     }
     if ($installed) { Move-Item -LiteralPath $target -Destination $backup }
     if (!$Uninstall) {

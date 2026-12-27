@@ -16,27 +16,5 @@ Patrik Svensson, Phil Scott, Nils Andresen and Cedric Luthi.
 See licenses/Spectre-MIT.txt.
 https://github.com/spectreconsole/spectre.console/tree/bbbb5729dde27b58deee44f447a788eea46ee451
 
-mpv v0.42.0-3-g902818753, Windows x86_64, unmodified standalone executable
-Copyright 2000-2026 mpv/MPlayer/mplayer2 projects and contributors.
-The build enables GPL components. See licenses/mpv-Copyright.txt,
-mpv-GPL-2.txt, mpv-LGPL-2.1.txt, GPL-3.txt and LGPL-3.txt.
-Watch2Gether invokes mpv as a separate process using its JSON IPC interface.
-
-Build and source locations
-  https://github.com/shinchiro/mpv-winbuild-cmake/releases/tag/20261106
-  https://github.com/shinchiro/mpv-winbuild-cmake/tree/bda10a2816ce9908d419b3f4b564227330457e76
-  https://github.com/mpv-player/mpv/tree/9028187538
-  https://github.com/FFmpeg/FFmpeg/tree/9f690c6a4
-  https://github.com/haasn/libplacebo/tree/9fabf6d
-FFmpeg N-128504-g9f690c6a4 and libplacebo v7.387.0-13-g9fabf6d-dirty
-are part of this player build. See licenses/FFmpeg-LICENSE.txt and
-licenses/libplacebo-LICENSE.txt. Additional dependencies and patches are
-listed in the build repository's packages directory. These links identify
-upstream sources and recipes. This ZIP does not contain a complete
-corresponding source archive for the compiled player and all its libraries.
-
-Vulkan Loader 1.4.341.0 (x64)
-Copyright (C) 2015-2026, Vulkan Loader contributors.
-See licenses/Vulkan-Loader.txt and licenses/VulkanRT-License.txt for the
-Apache 2.0 and MIT terms, copyright holders and component notices.
-https://github.com/KhronosGroup/Vulkan-Loader/tree/vulkan-sdk-1.4.341.0
+mpv is a separate, user-installed application. Watch2Gether controls it
+through JSON IPC. No mpv binaries or player runtime files are included.

@@ -4,6 +4,16 @@ using Watch2Gether.Client.Services;
 using Watch2Gether.Client.UI;
 using Watch2Gether.Shared;
 
+if (args is ["--find-mpv"])
+{
+    var player = MediaPlayerService.FindPlayer();
+    if (player is null)
+        Environment.ExitCode = 1;
+    else
+        Console.WriteLine(player);
+    return;
+}
+
 if (args is ["--version"])
 {
     var version = typeof(Program).Assembly.GetName().Version;

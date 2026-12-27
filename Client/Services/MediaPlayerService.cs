@@ -7,15 +7,24 @@ namespace Watch2Gether.Client.Services;
 
 static class MediaPlayerService
 {
-    private static string? FindPlayer()
+    public static string? FindPlayer()
     {
-        var bundled = Path.Combine(AppContext.BaseDirectory, "mpv", "mpv.exe");
-        if (File.Exists(bundled))
-            return bundled;
+        // WinGet may have installed mpv after this terminal inherited PATH.
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var folders = new List<string>();
+        foreach (var scope in new[] { EnvironmentVariableTarget.Process, EnvironmentVariableTarget.User, EnvironmentVariableTarget.Machine })
+        {
+            var path = Environment.GetEnvironmentVariable("PATH", scope) ?? "";
+            folders.AddRange(path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries));
+        }
 
-        // Source builds can use an installed player. Never search the current movie folder.
-        var path = Environment.GetEnvironmentVariable("PATH") ?? "";
-        foreach (var entry in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        folders.Add(Path.Combine(local, "Microsoft", "WinGet", "Links"));
+        folders.Add(Path.Combine(local, "Programs", "MPV Player"));
+        folders.Add(Path.Combine(local, "Programs", "mpv"));
+        folders.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "MPV Player"));
+        folders.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "mpv"));
+
+        foreach (var entry in folders)
         {
             var folder = entry.Trim().Trim('"');
             if (!Path.IsPathFullyQualified(folder))
@@ -38,7 +47,7 @@ static class MediaPlayerService
 
         var executable = FindPlayer();
         if (executable is null)
-            return "Missing mpv. Extract the full ZIP including mpv\\mpv.exe, or add mpv to PATH.";
+            return "Missing mpv. Run winget install --id shinchiro.mpv --exact --source winget and retry.";
 
         var pipeName = $"watch2gether-{Guid.NewGuid():N}";
         var startInfo = new ProcessStartInfo(executable)

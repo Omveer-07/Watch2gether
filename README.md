@@ -20,8 +20,15 @@ Only run it if you trust this repository. You can also download and review
 The installer checks the ZIP against its SHA-256 file and the GitHub asset
 digest when present. These checks catch corruption, not a compromised
 release account. It installs under `%LOCALAPPDATA%\Programs\Watch2Gether`
-and adds that directory to your user PATH. No administrator rights, .NET
-installation or separate mpv installation are needed.
+and adds that directory to your user PATH. Watch2Gether includes .NET and installs without administrator rights.
+
+Playback uses a separate mpv installation. The installer checks PATH,
+WinGet links and standard MPV Player and mpv folders under Program Files
+and LocalAppData\Programs. If missing, it asks before running
+`winget install --id shinchiro.mpv --exact --source winget`.
+WinGet may request elevation. Decline or skip this step to use the server
+without playback. If WinGet is unavailable, install Windows App Installer
+or install mpv separately. Run `watch2gether --find-mpv` to check detection.
 
 In the same PowerShell session or a newly opened CMD or PowerShell window,
 run `watch2gether --version`, then `watch2gether`. Run `Watch2Gether.Server.exe`
@@ -38,18 +45,15 @@ these commands from outside the install directory in PowerShell.
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "$env:LOCALAPPDATA\Programs\Watch2Gether\install.ps1" -Uninstall
 ```
 
-Updates replace the managed app directory and retain `mpv\portable_config`.
-Keep personal files elsewhere. Uninstall removes this directory including
-the player configuration. Your Downloads folder is unaffected.
+Updates replace the managed app directory. Keep personal files elsewhere.
+Uninstall leaves external mpv and your Downloads folder untouched.
 
 ### Portable ZIP
 
 1. Extract **Watch2Gether-win-x64.zip** using **Extract All**.
-2. Keep the entire folder together, including `mpv\mpv.exe` and its support files.
-3. Open `Watch2Gether.exe`. The optional `Watch2Gether.Server.exe` hosts rooms.
-   Both include their .NET runtimes. No separate .NET or mpv install is needed.
+2. For playback install mpv separately using the WinGet command above.
+3. Open Watch2Gether.exe. Watch2Gether.Server.exe hosts rooms without mpv.
 4. See [START-HERE.txt](START-HERE.txt) for portable room and LAN commands.
-   The client checks its own folder first, then looks for mpv on PATH.
 
 ## Play a movie
 
@@ -109,7 +113,7 @@ builds independently and communicates with the other through HTTP and SignalR.
 ## Build and test from source
 
 Run these commands in PowerShell at the repository root. Use the .NET 10
-SDK and put mpv on PATH for development playback.
+SDK and install mpv for development playback.
 
 ```powershell
 dotnet build Watch2Gether.slnx -c Release
@@ -131,9 +135,7 @@ dotnet publish Server/Watch2Gether.Server.csproj -c Release -r win-x64 -p:Publis
 ```
 
 To assemble a versioned portable package, use 64-bit PowerShell on Windows
-with tar.exe and internet access. The packager verifies the mpv and LunarG
-runtime archives and the loader DLL. An approved local DLL can be supplied
-with `-VulkanLoader`. See [third-party notices](THIRD-PARTY-NOTICES.txt).
+with internet access. The ZIP excludes the external player. See [third-party notices](THIRD-PARTY-NOTICES.txt).
 
 ```powershell
 .\scripts\Package-Windows.ps1 -Version 1.0.0
@@ -149,9 +151,10 @@ The test script uses a temporary installation and briefly adds it to user PATH.
 Run **Actions > Package Windows CLI** with a version such as `1.0.0`. By
 default the workflow only uploads build artifacts. On master, selecting
 the draft option also creates an unpublished GitHub Release with tag
-`v1.0.0`, the ZIP, its checksum and install.ps1. Confirm the release tag,
-asset names, dependency notices and corresponding source availability for
-the GPL-enabled player and libraries before manually publishing. Until the
+`v1.0.0`, the ZIP, its checksum, install.ps1, THIRD-PARTY-NOTICES.txt
+and SHA256SUMS.txt. Confirm the tag matches the build, verify the hashes
+and check that the ZIP excludes external player binaries before publishing.
+Until the
 first public stable release, the one-command GitHub install cannot work.
 
 The generated `artifacts/Omveer-07.Watch2Gether.installer.yaml` contains the

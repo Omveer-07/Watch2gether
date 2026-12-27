@@ -1,5 +1,4 @@
 param(
-    [string]$VulkanLoader,
     [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '1.0.0'
 )
 
@@ -22,7 +21,6 @@ try {
     $build = New-Item -ItemType Directory -Path ("obj/release-" + [guid]::NewGuid().ToString('N'))
     $stage = New-Item -ItemType Directory -Path "$build/Watch2Gether"
     $licenses = New-Item -ItemType Directory -Path "$stage/licenses"
-    $player = New-Item -ItemType Directory -Path "$stage/mpv"
     $out = New-Item -ItemType Directory -Force -Path artifacts
     $zip = "$out/Watch2Gether-win-x64.zip"
 
@@ -37,45 +35,8 @@ try {
         Copy-Item -LiteralPath (Join-Path $publish $projects[$project]) -Destination $stage
     }
 
-    $archive = Get-ReleaseInput 'mpv.7z' 'https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261106/mpv-x86_64-20261106-git-9028187538.7z'
-    if ((Get-FileHash $archive).Hash -ne 'ed887972d3f575d46d48feb469b4f5ff9a65d142749ab8ebff13b64c7210eb64') {
-        throw 'mpv archive SHA-256 mismatch.'
-    }
-    tar.exe -xf $archive -C $player.FullName mpv.exe mpv/fonts.conf
-    if ($LASTEXITCODE) { throw 'Could not extract mpv with Windows tar.' }
-    $runtimeZip = Get-ReleaseInput 'vulkan-1.4.341.0.zip' 'https://sdk.lunarg.com/sdk/download/1.4.341.0/windows/VulkanRT-X64-1.4.341.0-Components.zip'
-    if ((Get-FileHash $runtimeZip).Hash -ne '20571dcc8292b80a47d68bbbfa4094d87044041f50f4e2e1f326a01e3732b226') {
-        throw 'Vulkan runtime archive SHA-256 mismatch.'
-    }
-    $components = 'VulkanRT-X64-1.4.341.0-Components'
-    tar.exe -xf $runtimeZip -C $build.FullName "$components/x64/vulkan-1.dll" "$components/VulkanRT-License.txt"
-    if ($LASTEXITCODE) { throw 'Could not extract the Vulkan runtime.' }
-    Copy-Item -LiteralPath "$build/$components/VulkanRT-License.txt" -Destination $licenses
-    if (!$VulkanLoader) { $VulkanLoader = "$build/$components/x64/vulkan-1.dll" }
-    if ((Get-FileHash $VulkanLoader).Hash -notin @(
-        '98bc6e33b384f83e8cc36174ce1ba81357611d0cbe03462e1ca58d0663034039',
-        '32787E00AC6844481812428c496556b9ddbed5e6dbbc93aeff66350a441f04bb')) {
-        throw 'Supply the verified x64 Vulkan loader 1.4.341.0 or review its hash and license before updating.'
-    }
-    Copy-Item -LiteralPath $VulkanLoader -Destination "$player/vulkan-1.dll"
-    New-Item -ItemType Directory -Path "$player/portable_config" | Out-Null
-    '# Watch2Gether portable player settings' | Set-Content "$player/portable_config/mpv.conf" -Encoding Ascii
-
-    $texts = @{
-        'mpv-Copyright.txt' = 'mpv-player/mpv/9028187538/Copyright'
-        'mpv-GPL-2.txt' = 'mpv-player/mpv/9028187538/LICENSE.GPL'
-        'mpv-LGPL-2.1.txt' = 'mpv-player/mpv/9028187538/LICENSE.LGPL'
-        'Spectre-MIT.txt' = 'spectreconsole/spectre.console/bbbb5729dde27b58deee44f447a788eea46ee451/LICENSE.md'
-        'FFmpeg-LICENSE.txt' = 'FFmpeg/FFmpeg/9f690c6a4/LICENSE.md'
-        'GPL-3.txt' = 'FFmpeg/FFmpeg/9f690c6a4/COPYING.GPLv3'
-        'LGPL-3.txt' = 'FFmpeg/FFmpeg/9f690c6a4/COPYING.LGPLv3'
-        'libplacebo-LICENSE.txt' = 'haasn/libplacebo/9fabf6d/LICENSE'
-        'Vulkan-Loader.txt' = 'KhronosGroup/Vulkan-Loader/vulkan-sdk-1.4.341.0/LICENSE.txt'
-    }
-    foreach ($name in $texts.Keys) {
-        $file = Get-ReleaseInput $name ("https://raw.githubusercontent.com/" + $texts[$name])
-        Copy-Item -LiteralPath $file -Destination $licenses
-    }
+    $license = Get-ReleaseInput 'Spectre-MIT.txt' 'https://raw.githubusercontent.com/spectreconsole/spectre.console/bbbb5729dde27b58deee44f447a788eea46ee451/LICENSE.md'
+    Copy-Item -LiteralPath $license -Destination $licenses
 
     $assets = Get-Content Client/obj/project.assets.json -Raw | ConvertFrom-Json
     $packages = $assets.packageFolders.PSObject.Properties.Name | Select-Object -First 1
@@ -98,6 +59,12 @@ try {
     Copy-Item -LiteralPath install.ps1 -Destination $out -Force
     $hash = (Get-FileHash $zip).Hash.ToLowerInvariant()
     "$hash  Watch2Gether-win-x64.zip" | Set-Content "$zip.sha256" -Encoding Ascii
+    Copy-Item -LiteralPath THIRD-PARTY-NOTICES.txt -Destination $out -Force
+    $checksums = foreach ($name in 'install.ps1','THIRD-PARTY-NOTICES.txt','Watch2Gether-win-x64.zip','Watch2Gether-win-x64.zip.sha256') {
+        $digest = (Get-FileHash -LiteralPath "$out/$name").Hash.ToLowerInvariant()
+        "$digest  $name"
+    }
+    $checksums | Set-Content "$out/SHA256SUMS.txt" -Encoding Ascii
     # Keep the WinGet installer metadata tied to the exact release asset.
     $template = Get-Content "$root/winget/installer.yaml.in" -Raw
     $template.Replace('@VERSION@', $Version).Replace('@SHA256@', $hash.ToUpperInvariant()) |

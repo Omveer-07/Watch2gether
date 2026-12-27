@@ -9,6 +9,32 @@ $originalPath = $env:Path
 $originalUserPath = [Environment]::GetEnvironmentVariable('Path','User')
 $target = Join-Path $work 'Programs\Watch2Gether'
 
+function Test-PlayerConsent {
+    # Exercise the packaged installer function without invoking real WinGet.
+    $ast = [scriptblock]::Create((Get-Content -LiteralPath $installer -Raw)).Ast
+    $fn = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Install-ExternalPlayer' }, $true)
+    $check = [scriptblock]::Create($fn.Extent.Text + "`nInstall-ExternalPlayer Invoke-TestClient")
+    $state = @{ answer = 'n'; calls = 0; found = $false }
+    function Read-Host { return $state.answer }
+    function Get-Command { return @{ Source = 'Invoke-TestWinget' } }
+    function Invoke-TestWinget {
+        if (($args -join ' ') -ne 'install --id shinchiro.mpv --exact --source winget') { throw 'Wrong WinGet arguments.' }
+        $state.calls++
+        $state.found = $true
+    }
+    function Invoke-TestClient {
+        if ($state.found) { return 'C:\Program Files\MPV Player\mpv.exe' }
+    }
+    $LASTEXITCODE = 0
+    & $check
+    if ($state.calls) { throw 'WinGet ran without consent.' }
+    $state.answer = 'yes'
+    & $check
+    & $check
+    if ($state.calls -ne 1) { throw 'Expected one approved WinGet install.' }
+}
+
+Test-PlayerConsent
 function Test-ReleaseUpdate {
     # Exercise the release URL, digest and tag checks before publishing anything.
     $releaseTag = 'v' + $expected.Split(' ')[1]
@@ -50,19 +76,17 @@ try {
     $cmdResult = & $env:ComSpec /d /c 'watch2gether --version'
     if ($psResult -ne $expected -or $cmdResult -ne $expected) { throw "Expected $expected, got PowerShell '$psResult' and CMD '$cmdResult'." }
     Write-Host "PowerShell and CMD launched $expected from $work"
-    # Match the application launch path, with no video or audio device required.
-    $start = [Diagnostics.ProcessStartInfo]::new("$target\mpv\mpv.exe")
-    $start.UseShellExecute = $false
-    $start.CreateNoWindow = $true
-    $start.Arguments = '--no-terminal --no-idle --keep-open=no --no-osc --no-config --vo=null --ao=null --frames=1 av://lavfi:testsrc=size=160x90:duration=1'
-    $player = [Diagnostics.Process]::Start($start)
-    if (!$player.WaitForExit(15000)) {
-        $player.Kill()
-        $player.WaitForExit()
-        throw 'Bundled mpv timed out.'
+    if (Get-ChildItem -LiteralPath $target -File -Recurse | Where-Object { $_.Name -match '^(mpv.*\.exe|vulkan.*\.dll)$' }) {
+        throw 'Unexpected player files in release.'
     }
-    if ($player.ExitCode -ne 0) { throw "Bundled mpv failed with exit code $($player.ExitCode)." }
-    Write-Host 'Bundled mpv decoded a generated test frame.'
+    $playerPath = watch2gether --find-mpv
+    if ($playerPath) {
+        & $playerPath --no-config --no-terminal --vo=null --ao=null --frames=1 av://lavfi:testsrc=size=160x90:duration=1
+        if ($LASTEXITCODE) { throw 'External mpv failed to decode.' }
+        Write-Host "External mpv decoded a test frame at $playerPath"
+    } else {
+        Write-Host 'No external player on this runner. Skipping decode.'
+    }
 
     # A bad download must not disturb the working installation.
     Set-Content -LiteralPath "$work\bad.zip" -Value 'corrupt'
@@ -74,6 +98,7 @@ try {
         if ($_.Exception.Message -notlike '*SHA-256 mismatch*') { throw }
     }
     if ((watch2gether --version) -ne $expected) { throw 'Failed update damaged the installation.' }
+    New-Item -ItemType Directory -Path "$target\mpv\portable_config" -Force | Out-Null
     Set-Content -LiteralPath "$target\mpv\portable_config\test.txt" -Value 'keep'
     Set-Content -LiteralPath "$target\VERSION.txt" -Value '0.0.0'
     Test-ReleaseUpdate
