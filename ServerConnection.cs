@@ -2,7 +2,8 @@ using Microsoft.AspNetCore.SignalR.Client;
 
 static class ServerConnection
 {
-    private const string HubUrl = "http://127.0.0.1:5178/watch";
+    public const string BaseUrl = "http://127.0.0.1:5178";
+    private const string HubUrl = BaseUrl + "/watch";
 
     public static HubConnection Create() => new HubConnectionBuilder().WithUrl(HubUrl).Build();
 

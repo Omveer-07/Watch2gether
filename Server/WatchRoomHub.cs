@@ -17,6 +17,9 @@ public sealed class WatchRoomHub(RoomManager rooms, ILogger<WatchRoomHub> logger
 
     public Task LeaveRoom() => rooms.LeaveAsync(Context.ConnectionId);
 
+    public Task<string?> SelectMovie(string relativePath) =>
+        rooms.SelectMovieAsync(Context.ConnectionId, relativePath);
+
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
         if (exception is null)

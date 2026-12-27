@@ -4,4 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../MovieDiscovery.cs" Link="MovieDiscovery.cs" />
+  </ItemGroup>
 </Project>

@@ -69,11 +69,32 @@ project folder. Run `dotnet run` in each.
 1. Select **Host Room**, enter a display name and note the six-character code.
 2. Select **Join Room** in the second client. Enter a different name and
    the code. Both screens show the host and update the participant list.
-3. Press **L** to leave. The room closes when the host leaves or disconnects.
+3. On the host, press **M** and choose a movie you are authorized to share
+   from Downloads. Everyone in the room sees its filename, including late joiners.
+4. Press **P** in either terminal to play the HTTP stream in mpv. Playback
+   and seeking are independent. **Q** stops your player and returns to the room.
+5. Press **L** to leave. The room closes when the host leaves or disconnects.
 
 Rooms exist in server memory until closed or the server stops. Codes are
-case-insensitive. This local test handles membership only. Video streaming
-and synchronized playback are not implemented.
+case-insensitive. Anyone with the code can join while the room is open.
+Keep the code private. Playback synchronization is not implemented.
+
+### Streaming scope
+
+Run the server and host on the same trusted Windows machine under the same
+account. The server reads its own Downloads folder and listens on loopback
+only. This setup does not support clients on other computers. Keep the
+server on loopback because it uses local HTTP and has no user accounts.
+
+SignalR delivers the media route and a separate bearer credential to each
+member. mpv sends the credential in an HTTP header. The server checks it
+for every request to `/media/{movieId}` and streams the selected file from
+disk with HTTP byte ranges. A URL alone does not grant access.
+
+The server holds the selected file open for reading on Windows. Selecting
+another movie stops the previous stream. Leaving, disconnecting or closing
+the room revokes access, including outstanding transfers. Already delivered
+bytes cannot be recalled.
 
 ## Check the local SignalR server
 

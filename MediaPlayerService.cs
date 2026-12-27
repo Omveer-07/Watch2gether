@@ -4,9 +4,10 @@ using System.Diagnostics;
 static class MediaPlayerService
 {
     // A null result means playback finished without an error.
-    public static async Task<string?> PlayAsync(string moviePath)
+    public static async Task<string?> PlayAsync(string moviePath, string? bearer = null,
+        CancellationToken cancellation = default)
     {
-        if (!File.Exists(moviePath))
+        if (bearer is null && !File.Exists(moviePath))
         {
             return "The selected movie is missing or inaccessible. Browse Downloads again.";
         }
@@ -17,14 +18,27 @@ static class MediaPlayerService
             UseShellExecute = false,
             ArgumentList =
             {
-                "--no-terminal", "--no-idle", "--keep-open=no",
+                "--no-terminal", "--keep-open=no",
                 // Match the terminal controls when the mpv window has keyboard focus.
                 "--volume-max=100",
                 "--input-commands-append=keybind UP \"add volume 5\"",
                 "--input-commands-append=keybind DOWN \"add volume -5\"",
-                $@"--input-ipc-server=\\.\pipe\{pipeName}", "--", moviePath
+                $@"--input-ipc-server=\\.\pipe\{pipeName}"
             }
         };
+
+        if (bearer is null)
+        {
+            startInfo.ArgumentList.Add("--no-idle");
+            startInfo.ArgumentList.Add("--");
+            startInfo.ArgumentList.Add(moviePath);
+        }
+        else
+        {
+            startInfo.ArgumentList.Add("--idle=once");
+            startInfo.ArgumentList.Add("--no-access-references");
+            startInfo.ArgumentList.Add("--no-ytdl");
+        }
 
         try
         {
@@ -36,7 +50,7 @@ static class MediaPlayerService
 
             try
             {
-                var error = await ControlPlayerAsync(player, pipeName);
+                var error = await ControlPlayerAsync(player, pipeName, moviePath, bearer, cancellation);
                 return error ?? (player.ExitCode switch
                 {
                     0 => null,
@@ -67,9 +81,10 @@ static class MediaPlayerService
         }
     }
 
-    private static async Task<string?> ControlPlayerAsync(Process player, string pipeName)
+    private static async Task<string?> ControlPlayerAsync(Process player, string pipeName,
+        string moviePath, string? bearer, CancellationToken cancellation)
     {
-        using var session = new CancellationTokenSource();
+        using var session = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         using var ipc = new MpvIpc(pipeName);
         void Cancel(object? sender, ConsoleCancelEventArgs args)
         {
@@ -85,6 +100,13 @@ static class MediaPlayerService
             player.Exited += OnExit;
             player.EnableRaisingEvents = true;
             await ipc.ConnectAsync(session.Token);
+            if (bearer is not null)
+            {
+                // Keep credentials out of process arguments and URLs.
+                await ipc.SendAsync(session.Token, "set_property", "http-header-fields",
+                    new[] { $"Authorization: Bearer {bearer}" });
+                await ipc.SendAsync(session.Token, "loadfile", moviePath);
+            }
             await PlaybackControls.RunAsync(ipc, session.Token);
             return await ExitedAsync(player) ? null : "mpv did not stop in time.";
         }
@@ -92,6 +114,8 @@ static class MediaPlayerService
             OperationCanceledException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
             // Normal playback also closes the pipe, sometimes just before the process exits.
+            if (cancellation.IsCancellationRequested)
+                return "Stream ended.";
             if (await ExitedAsync(player))
             {
                 return null;

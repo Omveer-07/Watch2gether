@@ -26,7 +26,7 @@ while (true)
             break;
         case "Host Room":
         case "Join Room":
-            var result = await RoomScreen.RunAsync(choice == "Host Room");
+            var result = await RoomScreen.RunAsync(choice == "Host Room", PickMovie);
             if (result is not null)
                 ShowMessage(result);
             break;
@@ -65,7 +65,7 @@ static string ShowMainMenu()
             .AddChoices("Browse Local Movies", "Host Room", "Join Room", "Settings", "Test Server Connection", "Exit"));
 }
 
-static async Task BrowseLocalMoviesAsync()
+static string? PickMovie()
 {
     AnsiConsole.Clear();
     const string back = "Back to main menu";
@@ -79,23 +79,23 @@ static async Task BrowseLocalMoviesAsync()
     catch (DirectoryNotFoundException)
     {
         ShowMessage("Downloads folder not found. Check its location and try again.");
-        return;
+        return null;
     }
     catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException)
     {
         ShowMessage("Access denied. Check your permissions for Downloads.");
-        return;
+        return null;
     }
     catch (IOException error)
     {
         ShowMessage($"Could not read Downloads. {error.Message}");
-        return;
+        return null;
     }
 
     if (movies.Count == 0)
     {
         ShowMessage("No supported videos found in Downloads.");
-        return;
+        return null;
     }
 
     var selected = AnsiConsole.Prompt(
@@ -105,10 +105,14 @@ static async Task BrowseLocalMoviesAsync()
             .UseConverter(path => path == back ? back : Markup.Escape(Path.GetRelativePath(downloads, path)))
             .AddChoices(movies.Append(back)));
 
-    if (selected == back)
-    {
+    return selected == back ? null : selected;
+}
+
+static async Task BrowseLocalMoviesAsync()
+{
+    var selected = PickMovie();
+    if (selected is null)
         return;
-    }
 
     AnsiConsole.WriteLine($"Opening {selected}");
     var playbackError = await MediaPlayerService.PlayAsync(selected);
