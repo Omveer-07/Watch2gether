@@ -9,7 +9,11 @@ public sealed class RoomManager(IHubContext<WatchRoomHub> hub)
         public Movie? Selection { get; set; }
     }
 
-    private sealed record Movie(Guid Id, string Path, FileStream Handle);
+    private sealed record Movie(Guid Id, string Path, FileStream Handle)
+    {
+        public string Route => $"/media/{Id}";
+        public PlaybackState? Playback { get; set; }
+    }
     public sealed record Grant(Guid MovieId, string Path, CancellationToken Revoked);
     private readonly Dictionary<string, Grant> grants = new();
     private readonly Dictionary<string, (string Token, CancellationTokenSource Lifetime)> access = new();
@@ -102,6 +106,39 @@ public sealed class RoomManager(IHubContext<WatchRoomHub> hub)
         }
     }
 
+    public async Task UpdatePlaybackAsync(string id, string route, long sequence,
+        double position, bool paused, bool buffering, bool active)
+    {
+        await gate.WaitAsync();
+        try
+        {
+            if (!membership.TryGetValue(id, out var room) || room.HostId != id)
+                throw new HubException("Only the host can control playback.");
+            if (room.Selection is not { } movie || movie.Route != route ||
+                !double.IsFinite(position) || position < 0)
+                throw new HubException("Invalid movie or position.");
+
+            var previous = movie.Playback;
+            if (sequence <= (previous?.Revision ?? 0))
+                return;
+
+            // A new session starts only when the host opens a stopped movie.
+            long session = previous?.Session ?? 0;
+            if (!active)
+                session = 0;
+            else if (session == 0)
+                session = sequence;
+
+            movie.Playback = new PlaybackState(route, sequence, session, position,
+                paused || !active, buffering, DateTimeOffset.UtcNow);
+            await hub.Clients.GroupExcept(room.Code, id).SendAsync("PlaybackChanged", movie.Playback);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
     private async Task ShareAsync(string id, Movie movie)
     {
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
@@ -109,7 +146,9 @@ public sealed class RoomManager(IHubContext<WatchRoomHub> hub)
         access.Add(id, (token, lifetime));
         grants.Add(token, new Grant(movie.Id, movie.Path, lifetime.Token));
         await hub.Clients.Client(id).SendAsync("MovieAvailable", Path.GetFileName(movie.Path),
-            $"/media/{movie.Id}", token);
+            movie.Route, token);
+        if (movie.Playback is not null)
+            await hub.Clients.Client(id).SendAsync("PlaybackChanged", movie.Playback);
     }
 
     private void Revoke(string id)

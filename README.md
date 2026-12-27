@@ -71,13 +71,33 @@ project folder. Run `dotnet run` in each.
    the code. Both screens show the host and update the participant list.
 3. On the host, press **M** and choose a movie you are authorized to share
    from Downloads. Everyone in the room sees its filename, including late joiners.
-4. Press **P** in either terminal to play the HTTP stream in mpv. Playback
-   and seeking are independent. **Q** stops your player and returns to the room.
+4. Press **P** on the host to play the HTTP stream. Guest players start
+   automatically, including when someone joins during playback.
 5. Press **L** to leave. The room closes when the host leaves or disconnects.
 
 Rooms exist in server memory until closed or the server stops. Codes are
 case-insensitive. Anyone with the code can join while the room is open.
-Keep the code private. Playback synchronization is not implemented.
+Keep the code private.
+
+### Shared playback
+
+| Key in the terminal | Host | Guest |
+| --- | --- | --- |
+| Space | Pause or resume everyone | Follows host |
+| Left / Right | Seek backward or forward 10 seconds | Follows host |
+| Up / Down | Adjust local volume | Adjust local volume |
+| Q | Stop playback for everyone | Return to room locally |
+| P in the room | Start playback | Rejoin the current playback |
+
+The host reports mpv changes and refreshes the playback position every
+two seconds. The server timestamps each accepted update and keeps the latest
+state for late joiners. Guests check their position about four times a
+second and seek when drift exceeds half a second during playback or a tenth
+of a second while paused. Host buffering holds guest playback. A buffering
+guest catches up when ready without pausing the rest of the room.
+
+These estimates use the shared system clock on localhost. After a lost
+connection, rejoin using the code if the host is still connected.
 
 ### Streaming scope
 

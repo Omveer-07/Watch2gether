@@ -17,6 +17,10 @@ public sealed class WatchRoomHub(RoomManager rooms, ILogger<WatchRoomHub> logger
 
     public Task LeaveRoom() => rooms.LeaveAsync(Context.ConnectionId);
 
+    public Task UpdatePlayback(string route, long sequence, double position, bool paused,
+        bool buffering, bool active) => rooms.UpdatePlaybackAsync(Context.ConnectionId,
+            route, sequence, position, paused, buffering, active);
+
     public Task<string?> SelectMovie(string relativePath) =>
         rooms.SelectMovieAsync(Context.ConnectionId, relativePath);
 

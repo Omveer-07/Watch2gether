@@ -5,7 +5,7 @@ static class MediaPlayerService
 {
     // A null result means playback finished without an error.
     public static async Task<string?> PlayAsync(string moviePath, string? bearer = null,
-        CancellationToken cancellation = default)
+        CancellationToken cancellation = default, PlaybackSync? sync = null)
     {
         if (bearer is null && !File.Exists(moviePath))
         {
@@ -38,6 +38,13 @@ static class MediaPlayerService
             startInfo.ArgumentList.Add("--idle=once");
             startInfo.ArgumentList.Add("--no-access-references");
             startInfo.ArgumentList.Add("--no-ytdl");
+            if (sync is { Hosting: false })
+            {
+                startInfo.ArgumentList.Add("--pause");
+                startInfo.ArgumentList.Add("--no-osc");
+                startInfo.ArgumentList.Add("--no-input-default-bindings");
+                startInfo.ArgumentList.Add("--input-commands-append=keybind q quit");
+            }
         }
 
         try
@@ -50,7 +57,7 @@ static class MediaPlayerService
 
             try
             {
-                var error = await ControlPlayerAsync(player, pipeName, moviePath, bearer, cancellation);
+                var error = await ControlPlayerAsync(player, pipeName, moviePath, bearer, cancellation, sync);
                 return error ?? (player.ExitCode switch
                 {
                     0 => null,
@@ -82,7 +89,7 @@ static class MediaPlayerService
     }
 
     private static async Task<string?> ControlPlayerAsync(Process player, string pipeName,
-        string moviePath, string? bearer, CancellationToken cancellation)
+        string moviePath, string? bearer, CancellationToken cancellation, PlaybackSync? sync)
     {
         using var session = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         using var ipc = new MpvIpc(pipeName);
@@ -107,7 +114,7 @@ static class MediaPlayerService
                     new[] { $"Authorization: Bearer {bearer}" });
                 await ipc.SendAsync(session.Token, "loadfile", moviePath);
             }
-            await PlaybackControls.RunAsync(ipc, session.Token);
+            await PlaybackControls.RunAsync(ipc, session.Token, sync);
             return await ExitedAsync(player) ? null : "mpv did not stop in time.";
         }
         catch (Exception error) when (error is IOException or TimeoutException or MpvCommandException or

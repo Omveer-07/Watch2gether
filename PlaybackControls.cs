@@ -3,9 +3,11 @@ using Spectre.Console;
 
 static class PlaybackControls
 {
-    public static async Task RunAsync(MpvIpc ipc, CancellationToken token)
+    public static async Task RunAsync(MpvIpc ipc, CancellationToken token, PlaybackSync? sync)
     {
-        AnsiConsole.WriteLine("Space pause/resume   Left/Right seek 10s   Up/Down volume   Q stop");
+        bool guest = sync is { Hosting: false };
+        AnsiConsole.WriteLine(guest ? "Following host   Up/Down volume   Q return to room"
+            : "Space pause/resume   Left/Right seek 10s   Up/Down volume   Q stop");
         await AnsiConsole.Live(new Text("Loading...")).StartAsync(async display =>
         {
             while (true)
@@ -15,7 +17,16 @@ static class PlaybackControls
                 var duration = await ipc.SendAsync(token, "get_property", "duration");
                 var volume = await ipc.SendAsync(token, "get_property", "volume");
 
-                var state = position.ValueKind != JsonValueKind.Number ? "Loading"
+                bool buffering = false;
+                if (sync is not null && position.ValueKind == JsonValueKind.Number)
+                {
+                    buffering = (await ipc.SendAsync(token, "get_property", "paused-for-cache")).ValueKind == JsonValueKind.True;
+                    var seeking = await ipc.SendAsync(token, "get_property", "seeking");
+                    if (seeking.ValueKind != JsonValueKind.True || buffering)
+                        await sync.UpdateAsync(ipc, position.GetDouble(), paused.ValueKind == JsonValueKind.True, buffering, token);
+                }
+
+                var state = buffering ? "Buffering" : position.ValueKind != JsonValueKind.Number ? "Loading"
                     : paused.ValueKind == JsonValueKind.True ? "Paused" : "Playing";
                 var level = volume.ValueKind == JsonValueKind.Number ? $"{volume.GetDouble():0}%" : "--";
                 display.UpdateTarget(new Text($"{state}   {Time(position)} / {Time(duration)}   Volume {level}"));
@@ -31,11 +42,11 @@ static class PlaybackControls
                 {
                     switch (key)
                     {
-                        case ConsoleKey.Spacebar:
+                        case ConsoleKey.Spacebar when !guest:
                             await ipc.SendAsync(token, "cycle", "pause");
                             break;
-                        case ConsoleKey.LeftArrow:
-                        case ConsoleKey.RightArrow:
+                        case ConsoleKey.LeftArrow when !guest:
+                        case ConsoleKey.RightArrow when !guest:
                             await ipc.SendAsync(token, "seek", key == ConsoleKey.RightArrow ? 10 : -10, "relative+exact");
                             break;
                         case ConsoleKey.UpArrow:

@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../MovieDiscovery.cs" Link="MovieDiscovery.cs" />
+    <Compile Include="../PlaybackState.cs" Link="PlaybackState.cs" />
   </ItemGroup>
 </Project>
