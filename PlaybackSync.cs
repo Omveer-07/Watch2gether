@@ -12,7 +12,8 @@ sealed class PlaybackSync(HubConnection connection, string route, bool hosting)
     public void Receive(PlaybackState state)
     {
         if (!hosting && state.Route == route && state.Revision > (latest?.Revision ?? 0))
-            Volatile.Write(ref latest, state);
+            // The server sends the position at dispatch. Track elapsed time on this device.
+            Volatile.Write(ref latest, state with { Timestamp = DateTimeOffset.UtcNow });
     }
 
     public async Task UpdateAsync(MpvIpc ipc, double position, bool paused, bool buffering,

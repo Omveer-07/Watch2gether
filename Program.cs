@@ -36,7 +36,7 @@ while (true)
         case "Test Server Connection":
             AnsiConsole.Clear();
             var passed = await ServerConnection.CheckAsync();
-            ShowMessage(passed ? "Server check passed." : "Check that the local server is running and try again.");
+            ShowMessage(passed ? "Server check passed." : "Check the server address, network and firewall.");
             break;
         case "Exit":
             AnsiConsole.WriteLine("Thanks for using Watch2Gether. Goodbye!");

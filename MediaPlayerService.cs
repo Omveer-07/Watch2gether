@@ -3,6 +3,26 @@ using System.Diagnostics;
 
 static class MediaPlayerService
 {
+    private static string? FindPlayer()
+    {
+        var bundled = Path.Combine(AppContext.BaseDirectory, "mpv", "mpv.exe");
+        if (File.Exists(bundled))
+            return bundled;
+
+        // Source builds can use an installed player. Never search the current movie folder.
+        var path = Environment.GetEnvironmentVariable("PATH") ?? "";
+        foreach (var entry in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var folder = entry.Trim().Trim('"');
+            if (!Path.IsPathFullyQualified(folder))
+                continue;
+            var player = Path.Combine(folder, "mpv.exe");
+            if (File.Exists(player))
+                return player;
+        }
+        return null;
+    }
+
     // A null result means playback finished without an error.
     public static async Task<string?> PlayAsync(string moviePath, string? bearer = null,
         CancellationToken cancellation = default, PlaybackSync? sync = null)
@@ -12,8 +32,12 @@ static class MediaPlayerService
             return "The selected movie is missing or inaccessible. Browse Downloads again.";
         }
 
+        var executable = FindPlayer();
+        if (executable is null)
+            return "Missing mpv. Extract the full ZIP including mpv\\mpv.exe, or add mpv to PATH.";
+
         var pipeName = $"watch2gether-{Guid.NewGuid():N}";
-        var startInfo = new ProcessStartInfo("mpv")
+        var startInfo = new ProcessStartInfo(executable)
         {
             UseShellExecute = false,
             ArgumentList =
@@ -38,6 +62,7 @@ static class MediaPlayerService
             startInfo.ArgumentList.Add("--idle=once");
             startInfo.ArgumentList.Add("--no-access-references");
             startInfo.ArgumentList.Add("--no-ytdl");
+            startInfo.ArgumentList.Add("--network-timeout=15");
             if (sync is { Hosting: false })
             {
                 startInfo.ArgumentList.Add("--pause");
@@ -76,7 +101,7 @@ static class MediaPlayerService
         }
         catch (Win32Exception error) when (error.NativeErrorCode is 2 or 3)
         {
-            return "mpv was not found. Install mpv or add it to PATH and restart the terminal.";
+            return "Could not find mpv. Extract the full Watch2Gether ZIP and try again.";
         }
         catch (Win32Exception error)
         {

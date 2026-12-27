@@ -10,7 +10,13 @@ public sealed class WatchRoomHub(RoomManager rooms, ILogger<WatchRoomHub> logger
 
     public string Ping() => "Pong";
 
-    public Task<string?> HostRoom(string name) => rooms.EnterAsync(Context.ConnectionId, name, null);
+    public Task<string?> HostRoom(string name)
+    {
+        var peer = Context.GetHttpContext()?.Connection.RemoteIpAddress;
+        if (peer is null || !System.Net.IPAddress.IsLoopback(peer))
+            return Task.FromResult<string?>("Host on the server PC using its loopback address.");
+        return rooms.EnterAsync(Context.ConnectionId, name, null);
+    }
 
     public Task<string?> JoinRoom(string code, string name) =>
         rooms.EnterAsync(Context.ConnectionId, name, code ?? "");

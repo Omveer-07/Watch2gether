@@ -148,7 +148,11 @@ public sealed class RoomManager(IHubContext<WatchRoomHub> hub)
         await hub.Clients.Client(id).SendAsync("MovieAvailable", Path.GetFileName(movie.Path),
             movie.Route, token);
         if (movie.Playback is not null)
-            await hub.Clients.Client(id).SendAsync("PlaybackChanged", movie.Playback);
+        {
+            var now = DateTimeOffset.UtcNow;
+            var snapshot = movie.Playback with { Position = movie.Playback.PositionAt(now), Timestamp = now };
+            await hub.Clients.Client(id).SendAsync("PlaybackChanged", snapshot);
+        }
     }
 
     private void Revoke(string id)

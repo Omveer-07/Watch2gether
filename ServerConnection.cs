@@ -2,13 +2,44 @@ using Microsoft.AspNetCore.SignalR.Client;
 
 static class ServerConnection
 {
-    public const string BaseUrl = "http://127.0.0.1:5178";
-    private const string HubUrl = BaseUrl + "/watch";
+    public static string BaseUrl { get; private set; } = "http://127.0.0.1:5178";
+    private static string HubUrl => BaseUrl + "/watch";
 
-    public static HubConnection Create() => new HubConnectionBuilder().WithUrl(HubUrl).Build();
+    public static bool Configure()
+    {
+        var value = Environment.GetEnvironmentVariable("WATCH2GETHER_SERVER");
+        if (string.IsNullOrWhiteSpace(value))
+            return true;
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != "http" ||
+            uri.Port == 0 || uri.PathAndQuery != "/" || uri.Fragment != "" || uri.UserInfo != "")
+            return false;
+        if (uri.Host != "localhost" && uri.Host != "127.0.0.1" &&
+            (!System.Net.IPAddress.TryParse(uri.Host, out var address) || !LanAddress.IsPrivate(address)))
+            return false;
+        BaseUrl = uri.GetLeftPart(UriPartial.Authority);
+        return true;
+    }
+
+    public static HubConnection Create(bool reconnect = false)
+    {
+        var builder = new HubConnectionBuilder().WithUrl(HubUrl)
+            .WithKeepAliveInterval(TimeSpan.FromSeconds(5))
+            .WithServerTimeout(TimeSpan.FromSeconds(20));
+        if (reconnect)
+            builder.WithAutomaticReconnect([TimeSpan.Zero, TimeSpan.FromSeconds(2),
+                TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10)]);
+        return builder.Build();
+    }
+
+    public const string InvalidAddress = "Set WATCH2GETHER_SERVER to the HTTP address printed by the server (no /watch suffix).";
 
     public static async Task<bool> CheckAsync()
     {
+        if (!Configure())
+        {
+            Console.Error.WriteLine(InvalidAddress);
+            return false;
+        }
         var connection = Create();
 
         connection.Closed += error =>

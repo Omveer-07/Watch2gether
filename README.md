@@ -6,14 +6,12 @@ is a placeholder.
 
 ## Install on Windows x64
 
-1. Copy the published `Watch2Gether.exe` into a folder of your choice.
-   The executable includes the .NET runtime. No SDK is required to run it.
-2. Install [mpv for Windows](https://mpv.io/installation/) separately.
-   Use a build with JSON IPC support. Testing used mpv 0.42.0.
-3. Add the folder containing `mpv.exe` to your user PATH. Reopen PowerShell
-   and verify that `mpv --version` prints the version.
-4. Open PowerShell in the folder containing Watch2Gether and run
-   `.\Watch2Gether.exe`. Use an interactive terminal with keyboard input.
+1. Extract **Watch2Gether-win-x64.zip** using **Extract All**.
+2. Keep the entire folder together, including `mpv\mpv.exe` and its support files.
+3. Open `Watch2Gether.exe`. The optional `Watch2Gether.Server.exe` hosts rooms.
+   Both include their .NET runtimes. No separate .NET or mpv install is needed.
+4. See [START-HERE.txt](START-HERE.txt) for portable room and LAN commands.
+   The client checks its own folder first, then looks for mpv on PATH.
 
 ## Play a movie
 
@@ -53,13 +51,19 @@ select the movie again to start a fresh session.
 
 ## Build from source
 
-Install the .NET 10 SDK. In the project directory, run `dotnet run` for
-development or publish the single Windows executable with PowerShell.
+For development install the .NET 10 SDK and put mpv on PATH. Run `dotnet run`
+or publish just the Windows client with PowerShell.
 
 ```powershell
 dotnet publish -c Release -r win-x64 -p:PublishProfile=Windows
 .\artifacts\win-x64\Watch2Gether.exe
 ```
+
+To assemble the full portable package run `.\Package-Windows.ps1` in
+64-bit PowerShell on Windows with tar.exe and internet access. Pass
+`-VulkanLoader` if the pinned x64 loader is outside System32. The script
+checks the mpv archive and loader hashes, then writes the ZIP and SHA-256
+file to `artifacts`. See [third-party notices](THIRD-PARTY-NOTICES.txt).
 
 ## Try rooms on localhost
 
@@ -96,15 +100,15 @@ second and seek when drift exceeds half a second during playback or a tenth
 of a second while paused. Host buffering holds guest playback. A buffering
 guest catches up when ready without pausing the rest of the room.
 
-These estimates use the shared system clock on localhost. After a lost
-connection, rejoin using the code if the host is still connected.
+For late joiners the server projects the position to the time it sends
+the update. Guests measure elapsed time from receipt on their own clock.
+This avoids clock offsets between PCs. It does not compensate for network latency.
 
 ### Streaming scope
 
 Run the server and host on the same trusted Windows machine under the same
-account. The server reads its own Downloads folder and listens on loopback
-only. This setup does not support clients on other computers. Keep the
-server on loopback because it uses local HTTP and has no user accounts.
+account. Only a loopback connection can host. The server reads its own
+Downloads folder. LAN guests can join using the instructions below.
 
 SignalR delivers the media route and a separate bearer credential to each
 member. mpv sends the credential in an HTTP header. The server checks it
@@ -127,7 +131,99 @@ PowerShell terminals in the project directory with the .NET 10 SDK installed.
    and disconnect logs. Press any key to return to the menu. Press Ctrl+C in the first terminal
    to stop the server.
 
-The server listens only on this computer at `http://127.0.0.1:5178`.
+The default address is `http://127.0.0.1:5178`. LAN mode is opt-in.
 The client connects to `/watch` and calls `Ping`. For a command-line check,
 `dotnet run -- --check-server` exits with code 0 on success or 1 on failure.
 The check sends no movie paths, playback state or media.
+
+## Test on two Windows PCs over a trusted LAN
+
+Use the same private Wi-Fi or Ethernet subnet. Do not use public Wi-Fi,
+forward router ports or expose this server to the internet. HTTP is
+unencrypted, including room codes, bearer credentials and media. Keep the
+room code private and share only authorized files. For portable copies,
+replace the server and client `dotnet run` commands below with the EXE
+commands in START-HERE.txt. Source builds use the .NET 10 SDK.
+
+### 1. Start the server on the host PC
+
+```powershell
+Get-NetConnectionProfile | Format-Table InterfaceAlias, NetworkCategory
+$env:WATCH2GETHER_LAN = 'auto'
+$env:WATCH2GETHER_PORT = '5178'
+dotnet run --project Server -c Release
+```
+
+Check the printed **Guest address** against `ipconfig`. Auto detection
+prefers an active private IPv4 address with a gateway. If a VPN or virtual
+adapter wins, stop with Ctrl+C, set `$env:WATCH2GETHER_LAN` to the actual
+Wi-Fi or Ethernet IPv4 address and restart. The server binds loopback and
+that single address. Use the selected port in all commands below.
+
+### 2. Allow only trusted inbound connections
+
+On the host, use a **Private** Windows profile only on a network you trust.
+If Windows shows Public, check Settings > Network & internet > Wi-Fi or
+Ethernet > network properties before proceeding. Do not enable public access.
+In a separate **Administrator PowerShell** run this once, replacing the
+example IP with the printed guest IP. For just one guest, replace
+`LocalSubnet` with that guest PC's IPv4 address.
+
+```powershell
+New-NetFirewallRule -Name 'Watch2Gether-LAN' -DisplayName 'Watch2Gether LAN' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 5178 -LocalAddress 192.168.1.9 -Profile Private -RemoteAddress LocalSubnet
+```
+
+Keep Windows Firewall enabled. The rule is scoped by port, address and
+profile. Remove it after testing. See [Microsoft's firewall rule reference](https://learn.microsoft.com/en-us/powershell/module/netsecurity/new-netfirewallrule).
+
+### 3. Start the host client in another terminal on the host PC
+
+```powershell
+$env:WATCH2GETHER_SERVER = 'http://127.0.0.1:5178'
+dotnet run -c Release
+```
+
+Choose **Host Room**, enter a name and note the code. Press **M** to
+select an authorized movie. Leave this terminal and the server running.
+
+### 4. Check the guest PC
+
+Replace the example IP with the printed guest IP. Use the base address
+without `/watch`. Run all commands in the same guest PowerShell window.
+
+```powershell
+$ip = '192.168.1.9'
+$env:WATCH2GETHER_SERVER = "http://${ip}:5178"
+Test-NetConnection -ComputerName $ip -Port 5178
+Invoke-RestMethod $env:WATCH2GETHER_SERVER
+dotnet run -c Release -- --check-server
+dotnet run -c Release
+```
+
+Expect `TcpTestSucceeded : True`, the server greeting, then `Received Pong.`.
+For the published client use `.\Watch2Gether.exe --check-server` and
+`.\Watch2Gether.exe` in its folder after setting the same variable.
+
+1. Choose **Join Room** with a distinct name and the code. Both PCs should list both names.
+2. Press **P** on the host. Check that the guest plays without a local copy.
+   Pause and seek on the host. Compare positions and change only guest volume.
+3. On the guest press **Q**, then **P** to rejoin playback. Briefly disconnect
+   guest Wi-Fi for about 25 seconds, then restore it. Verify the guest rejoins
+   the same room and resumes with the host. If retries expire, join manually.
+4. Press **Q**, then **L** on the host. Verify the guest stops and the code
+   no longer works. Stop the server with Ctrl+C.
+
+If TCP fails, check the selected adapter, firewall profile, current DHCP
+address and router client isolation. Guest Wi-Fi often separates devices.
+The connection check times out after 10 seconds. SignalR uses a 20-second
+silence timeout. A guest retries after 0, 2, 5 and 10 seconds, then requests
+fresh room membership and media credentials. Recovery is bounded to 45
+seconds. Initial failures require a manual retry. A disconnected host closes
+the room and a server restart clears all rooms.
+
+### 5. Clean up
+
+In Administrator PowerShell on the host run
+`Remove-NetFirewallRule -Name 'Watch2Gether-LAN'`. Close the test terminals
+to discard the session-only environment variables. New terminals default
+to loopback. If you changed the Windows network profile, restore it as needed.

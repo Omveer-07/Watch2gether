@@ -9,9 +9,12 @@ static class RoomScreen
     public static async Task<string?> RunAsync(bool hosting, Func<string?> pickMovie)
     {
         AnsiConsole.Clear();
+        if (!ServerConnection.Configure())
+            return ServerConnection.InvalidAddress;
+        AnsiConsole.WriteLine($"Server: {ServerConnection.BaseUrl}");
         var name = AnsiConsole.Ask<string>("Display name?").Trim();
         var code = hosting ? null : AnsiConsole.Ask<string>("Room code?");
-        await using var connection = ServerConnection.Create();
+        await using var connection = ServerConnection.Create(reconnect: !hosting);
 
         // SignalR callbacks run in the background. Only the screen loop draws the UI.
         Roster? pending = null;
@@ -29,6 +32,12 @@ static class RoomScreen
             Interlocked.Exchange(ref pending, new Roster(roomCode, host, members));
         });
         connection.On("RoomClosed", () => { ended.TrySetResult("The host left. Room closed."); });
+        int reconnecting = 0;
+        connection.Reconnecting += _ =>
+        {
+            Interlocked.Exchange(ref reconnecting, 1);
+            return Task.CompletedTask;
+        };
         connection.Closed += _ =>
         {
             ended.TrySetResult("Disconnected from the server.");
@@ -52,6 +61,31 @@ static class RoomScreen
             long openedSession = 0;
             while (!ended.Task.IsCompleted)
             {
+                if (Interlocked.Exchange(ref reconnecting, 0) != 0)
+                {
+                    AnsiConsole.WriteLine("Connection lost. Rejoining the room...");
+                    movie = null;
+                    currentSync = null;
+                    Interlocked.Exchange(ref incoming, null);
+                    using var recovery = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+                    while (connection.State == HubConnectionState.Reconnecting)
+                        await Task.Delay(200, recovery.Token);
+                    if (connection.State != HubConnectionState.Connected)
+                        return "Could not reconnect. Check the server address and join again.";
+
+                    // A restored transport has a new ID. The old ID may still be timing out.
+                    do
+                    {
+                        failure = await connection.InvokeAsync<string?>("JoinRoom", code, name, recovery.Token);
+                        if (failure != "That display name is already in use.")
+                            break;
+                        await Task.Delay(1500, recovery.Token);
+                    } while (!ended.Task.IsCompleted);
+                    if (failure is not null)
+                        return failure;
+                    notice = "Reconnected.";
+                    redraw = true;
+                }
                 var update = Interlocked.Exchange(ref pending, null);
                 var selection = Interlocked.Exchange(ref incoming, null);
                 roster = update ?? roster;
@@ -89,7 +123,8 @@ static class RoomScreen
                     if (path is not null && !ended.Task.IsCompleted)
                     {
                         var relative = Path.GetRelativePath(MovieDiscovery.GetDownloadsFolder(), path);
-                        notice = await connection.InvokeAsync<string?>("SelectMovie", relative);
+                        using var selectionTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                        notice = await connection.InvokeAsync<string?>("SelectMovie", relative, selectionTimeout.Token);
                     }
                     redraw = true;
                 }
@@ -106,7 +141,7 @@ static class RoomScreen
                     var playback = MediaPlayerService.PlayAsync(ServerConnection.BaseUrl + movie.Route,
                         movie.Token, stop.Token, movie.Sync);
                     while (!playback.IsCompleted && !ended.Task.IsCompleted && Volatile.Read(ref incoming) is null
-                        && (hosting || movie.Sync.Session == session))
+                        && Volatile.Read(ref reconnecting) == 0 && (hosting || movie.Sync.Session == session))
                         await Task.Delay(100);
                     if (!playback.IsCompleted)
                         stop.Cancel();
