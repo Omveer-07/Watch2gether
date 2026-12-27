@@ -49,17 +49,50 @@ If a movie fails to open, verify it still exists and try playing it directly
 with mpv. If the terminal loses contact with mpv, return to the menu and
 select the movie again to start a fresh session.
 
-## Build from source
+## Project layout
 
-For development install the .NET 10 SDK and put mpv on PATH. Run `dotnet run`
-or publish just the Windows client with PowerShell.
+Open `Watch2Gether.slnx` with the .NET 10 SDK. It contains two projects.
+
+| Directory | Purpose |
+| --- | --- |
+| `Client/Services` | mpv process management and JSON IPC |
+| `Client/Models` | Room roster and movie data |
+| `Client/UI` | Room screen and playback controls |
+| `Client/Networking` | SignalR connection and playback synchronization |
+| `Server/Endpoints` | Authorized HTTP range streaming |
+| `Server/Hubs` | SignalR room commands |
+| `Server/Services` | Room membership, stream access and playback state |
+| `Shared/` | Movie discovery, LAN addresses and the playback state model |
+| `scripts/` | Windows packaging and connection tests |
+
+Both project files link the same C# sources in `Shared/`. Each application
+builds independently and communicates with the other through HTTP and SignalR.
+
+## Build and test from source
+
+Run these commands in PowerShell at the repository root. Use the .NET 10
+SDK and put mpv on PATH for development playback.
 
 ```powershell
-dotnet publish -c Release -r win-x64 -p:PublishProfile=Windows
+dotnet build Watch2Gether.slnx -c Release
+.\scripts\Test-Connection.ps1
+dotnet run --project Client
+```
+
+The Windows test starts its own loopback server on a temporary port, checks
+the HTTP greeting and SignalR Ping/Pong, then shuts down that server.
+GitHub Actions runs the test for both built and published binaries.
+
+## Publish Windows executables
+
+```powershell
+dotnet publish Client/Watch2Gether.Client.csproj -c Release -r win-x64 -p:PublishProfile=Windows
+dotnet publish Server/Watch2Gether.Server.csproj -c Release -r win-x64 -p:PublishProfile=Windows
+.\scripts\Test-Connection.ps1 -ClientDirectory .\artifacts\win-x64 -ServerDirectory .\artifacts\server-win-x64
 .\artifacts\win-x64\Watch2Gether.exe
 ```
 
-To assemble the full portable package run `.\Package-Windows.ps1` in
+To assemble the full portable package run `.\scripts\Package-Windows.ps1` in
 64-bit PowerShell on Windows with tar.exe and internet access. Pass
 `-VulkanLoader` if the pinned x64 loader is outside System32. The script
 checks the mpv archive and loader hashes, then writes the ZIP and SHA-256
@@ -68,7 +101,7 @@ file to `artifacts`. See [third-party notices](THIRD-PARTY-NOTICES.txt).
 ## Try rooms on localhost
 
 Start `dotnet run --project Server` and open two more terminals in the
-project folder. Run `dotnet run` in each.
+repository root. Run `dotnet run --project Client` in each.
 
 1. Select **Host Room**, enter a display name and note the six-character code.
 2. Select **Join Room** in the second client. Enter a different name and
@@ -126,14 +159,14 @@ Local playback works without a server. To test communication, open two
 PowerShell terminals in the project directory with the .NET 10 SDK installed.
 
 1. Start the server with `dotnet run --project Server`.
-2. In the second terminal, run `dotnet run` and choose **Test Server Connection**.
+2. In the second terminal, run `dotnet run --project Client` and choose **Test Server Connection**.
 3. Check for `Pong` and match the connection ID with the server's connect
    and disconnect logs. Press any key to return to the menu. Press Ctrl+C in the first terminal
    to stop the server.
 
 The default address is `http://127.0.0.1:5178`. LAN mode is opt-in.
 The client connects to `/watch` and calls `Ping`. For a command-line check,
-`dotnet run -- --check-server` exits with code 0 on success or 1 on failure.
+`dotnet run --project Client -- --check-server` exits with code 0 on success or 1 on failure.
 The check sends no movie paths, playback state or media.
 
 ## Test on two Windows PCs over a trusted LAN
@@ -180,7 +213,7 @@ profile. Remove it after testing. See [Microsoft's firewall rule reference](http
 
 ```powershell
 $env:WATCH2GETHER_SERVER = 'http://127.0.0.1:5178'
-dotnet run -c Release
+dotnet run --project Client -c Release
 ```
 
 Choose **Host Room**, enter a name and note the code. Press **M** to
@@ -196,8 +229,8 @@ $ip = '192.168.1.9'
 $env:WATCH2GETHER_SERVER = "http://${ip}:5178"
 Test-NetConnection -ComputerName $ip -Port 5178
 Invoke-RestMethod $env:WATCH2GETHER_SERVER
-dotnet run -c Release -- --check-server
-dotnet run -c Release
+dotnet run --project Client -c Release -- --check-server
+dotnet run --project Client -c Release
 ```
 
 Expect `TcpTestSucceeded : True`, the server greeting, then `Received Pong.`.

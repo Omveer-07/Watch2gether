@@ -1,4 +1,8 @@
 using Spectre.Console;
+using Watch2Gether.Client.Networking;
+using Watch2Gether.Client.Services;
+using Watch2Gether.Client.UI;
+using Watch2Gether.Shared;
 
 if (args is ["--check-server"])
 {

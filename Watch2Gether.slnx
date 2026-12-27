@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Client/Watch2Gether.Client.csproj" />
+  <Project Path="Server/Watch2Gether.Server.csproj" />
+</Solution>

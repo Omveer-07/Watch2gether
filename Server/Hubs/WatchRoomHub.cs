@@ -1,4 +1,7 @@
 using Microsoft.AspNetCore.SignalR;
+using Watch2Gether.Server.Services;
+
+namespace Watch2Gether.Server.Hubs;
 
 public sealed class WatchRoomHub(RoomManager rooms, ILogger<WatchRoomHub> logger) : Hub
 {

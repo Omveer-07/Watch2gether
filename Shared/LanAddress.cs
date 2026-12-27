@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 
+namespace Watch2Gether.Shared;
+
 static class LanAddress
 {
     public static UnicastIPAddressInformation? Find(string requested)

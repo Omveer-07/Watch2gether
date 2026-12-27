@@ -1,4 +1,8 @@
 using Microsoft.AspNetCore.SignalR.Client;
+using Watch2Gether.Client.Services;
+using Watch2Gether.Shared;
+
+namespace Watch2Gether.Client.Networking;
 
 // One instance per selected movie. Only the IPC loop talks to mpv.
 sealed class PlaybackSync(HubConnection connection, string route, bool hosting)

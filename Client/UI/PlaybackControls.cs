@@ -1,5 +1,9 @@
 using System.Text.Json;
 using Spectre.Console;
+using Watch2Gether.Client.Networking;
+using Watch2Gether.Client.Services;
+
+namespace Watch2Gether.Client.UI;
 
 static class PlaybackControls
 {

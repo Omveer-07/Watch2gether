@@ -1,4 +1,7 @@
 using Microsoft.AspNetCore.SignalR.Client;
+using Watch2Gether.Shared;
+
+namespace Watch2Gether.Client.Networking;
 
 static class ServerConnection
 {

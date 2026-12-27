@@ -1,4 +1,8 @@
 using System.Net;
+using Watch2Gether.Server.Endpoints;
+using Watch2Gether.Server.Hubs;
+using Watch2Gether.Server.Services;
+using Watch2Gether.Shared;
 
 var builder = WebApplication.CreateBuilder(args);
 if (!int.TryParse(builder.Configuration["WATCH2GETHER_PORT"] ?? "5178", out var port)

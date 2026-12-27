@@ -2,6 +2,8 @@ using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
 
+namespace Watch2Gether.Client.Services;
+
 sealed class MpvIpc : IDisposable
 {
     private readonly NamedPipeClientStream pipe;

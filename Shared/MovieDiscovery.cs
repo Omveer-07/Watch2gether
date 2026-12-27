@@ -1,3 +1,5 @@
+namespace Watch2Gether.Shared;
+
 static class MovieDiscovery
 {
     private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)

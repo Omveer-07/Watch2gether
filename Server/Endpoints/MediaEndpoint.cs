@@ -1,3 +1,7 @@
+using Watch2Gether.Server.Services;
+
+namespace Watch2Gether.Server.Endpoints;
+
 static class MediaEndpoint
 {
     public static async Task ServeAsync(Guid movieId, HttpContext context, RoomManager rooms)

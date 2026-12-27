@@ -1,0 +1,25 @@
+name: Windows build and connection test
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build Watch2Gether.slnx -c Release
+      - run: ./scripts/Test-Connection.ps1
+      - run: dotnet publish Client/Watch2Gether.Client.csproj -c Release -r win-x64 -p:PublishProfile=Windows
+      - run: dotnet publish Server/Watch2Gether.Server.csproj -c Release -r win-x64 -p:PublishProfile=Windows
+      - run: ./scripts/Test-Connection.ps1 -ClientDirectory ./artifacts/win-x64 -ServerDirectory ./artifacts/server-win-x64

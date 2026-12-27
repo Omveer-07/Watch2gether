@@ -1,5 +1,9 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using Watch2Gether.Client.Networking;
+using Watch2Gether.Client.UI;
+
+namespace Watch2Gether.Client.Services;
 
 static class MediaPlayerService
 {

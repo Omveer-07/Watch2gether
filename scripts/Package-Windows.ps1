@@ -12,7 +12,8 @@ function Get-ReleaseInput([string]$Name, [string]$Url) {
     return $file
 }
 
-Push-Location $PSScriptRoot
+$root = Split-Path $PSScriptRoot -Parent
+Push-Location $root
 try {
     $cache = New-Item -ItemType Directory -Force -Path obj/portable-inputs
     $build = New-Item -ItemType Directory -Path ("obj/release-" + [guid]::NewGuid().ToString('N'))
@@ -22,11 +23,15 @@ try {
     $out = New-Item -ItemType Directory -Force -Path artifacts
     $zip = "$out/Watch2Gether-win-x64.zip"
 
-    foreach ($project in 'Watch2Gether', 'Server/Watch2Gether.Server') {
-        dotnet publish "$project.csproj" -r win-x64 -c Release --self-contained true --tl:off -o "$build/publish" -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none
+    $projects = [ordered]@{
+        'Client/Watch2Gether.Client.csproj' = 'Watch2Gether.exe'
+        'Server/Watch2Gether.Server.csproj' = 'Watch2Gether.Server.exe'
+    }
+    foreach ($project in $projects.Keys) {
+        $publish = Join-Path $build (Split-Path $project -Parent)
+        dotnet publish $project -r win-x64 -c Release --tl:off -o $publish -p:PublishProfile=Windows
         if ($LASTEXITCODE) { throw "Publish failed for $project" }
-        $exe = (Split-Path $project -Leaf) + '.exe'
-        Copy-Item -LiteralPath "$build/publish/$exe" -Destination $stage
+        Copy-Item -LiteralPath (Join-Path $publish $projects[$project]) -Destination $stage
     }
 
     $archive = Get-ReleaseInput 'mpv.7z' 'https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261106/mpv-x86_64-20261106-git-9028187538.7z'
@@ -58,7 +63,7 @@ try {
         Copy-Item -LiteralPath $file -Destination $licenses
     }
 
-    $assets = Get-Content obj/project.assets.json -Raw | ConvertFrom-Json
+    $assets = Get-Content Client/obj/project.assets.json -Raw | ConvertFrom-Json
     $packages = $assets.packageFolders.PSObject.Properties.Name | Select-Object -First 1
     $runtime = $assets.project.frameworks.'net10.0'.downloadDependencies
     foreach ($dependency in $runtime) {

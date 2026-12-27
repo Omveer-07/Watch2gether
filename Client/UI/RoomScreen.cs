@@ -1,11 +1,14 @@
 using Microsoft.AspNetCore.SignalR.Client;
 using Spectre.Console;
+using Watch2Gether.Client.Models;
+using Watch2Gether.Client.Networking;
+using Watch2Gether.Client.Services;
+using Watch2Gether.Shared;
+
+namespace Watch2Gether.Client.UI;
 
 static class RoomScreen
 {
-    private record Roster(string Code, string Host, string[] Members);
-    private record Movie(string Name, string Route, string Token, PlaybackSync Sync);
-
     public static async Task<string?> RunAsync(bool hosting, Func<string?> pickMovie)
     {
         AnsiConsole.Clear();

@@ -1,5 +1,9 @@
 using Microsoft.AspNetCore.SignalR;
 using System.Security.Cryptography;
+using Watch2Gether.Server.Hubs;
+using Watch2Gether.Shared;
+
+namespace Watch2Gether.Server.Services;
 
 public sealed class RoomManager(IHubContext<WatchRoomHub> hub)
 {
