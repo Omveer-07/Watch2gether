@@ -16,7 +16,7 @@ The application provides synchronized movie playback across connected devices.
 - Framework: .NET 10
 - Terminal UI: Spectre.Console
 - Media Player: mpv
-- Real-time Communication: SignalR
+- Real-time Communication: SignalR`
 - Backend: ASP.NET Core Minimal API
 - Version Control: Git and GitHub
 - Development Environment: VS Code
