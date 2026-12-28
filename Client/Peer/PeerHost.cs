@@ -26,6 +26,13 @@ internal sealed class PeerHost : IAsyncDisposable
     public PeerAddress Local { get; private set; } = null!;
     public List<PeerAddress> Addresses { get; } = new();
     private string status = "";
+    public bool Internet { get; private set; }
+
+    public IEnumerable<PeerAddress> RemoteAddresses => Addresses
+        .Where(a => PortLease.PublicAddress(a.Endpoint.Address) &&
+            !(lease?.Lost == true && lease.External.Equals(a.Endpoint)))
+        .OrderByDescending(a => a.Endpoint.AddressFamily == AddressFamily.InterNetwork);
+
     public string Status => lease?.Lost == true ? "Router mapping lost. Rehost to obtain a new invitation." : status;
     public string? MoviePath { get; private set; }
     private Discovery? discovery;
@@ -96,7 +103,7 @@ internal sealed class PeerHost : IAsyncDisposable
 
     public static async Task<PeerHost> StartAsync(bool internet, bool localOnly = false)
     {
-        var host = new PeerHost(localOnly, internet);
+        var host = new PeerHost(localOnly, internet) { Internet = internet };
         try
         {
             await host.app.StartAsync();
@@ -113,7 +120,7 @@ internal sealed class PeerHost : IAsyncDisposable
                     .Where(i => i.OperationalStatus == OperationalStatus.Up && i.NetworkInterfaceType != NetworkInterfaceType.Loopback)
                     .Select(i => i.GetIPProperties()).ToList();
                 foreach (var ip in interfaces.SelectMany(i => i.UnicastAddresses).Select(i => i.Address)
-                    .Where(PortLease.PublicAddress).Distinct().Take(3))
+                    .Where(PortLease.PublicAddress).Distinct().OrderByDescending(ip => ip.AddressFamily == AddressFamily.InterNetwork).Take(3))
                     host.Addresses.Add(new(new(ip, port), pin));
 
                 var gateway = interfaces.FirstOrDefault(i => i.UnicastAddresses.Any(a => a.Address.Equals(lan?.Address)))?
@@ -123,13 +130,13 @@ internal sealed class PeerHost : IAsyncDisposable
                 {
                     if (!IPEndPoint.TryParse(manual, out var endpoint) || endpoint.Port == 0 || !PortLease.PublicAddress(endpoint.Address))
                         throw new InvalidOperationException("Use a public IP:port for WATCH2GETHER_PUBLIC_ENDPOINT.");
-                    host.Addresses.Add(new(endpoint, pin));
+                    host.Addresses.Insert(0, new(endpoint, pin));
                 }
                 else if (gateway != null)
                     host.lease = await PortLease.TryOpenAsync(new(gateway, 5351), port);
                 if (host.lease != null) host.Addresses.Add(new(host.lease.External, pin));
                 if (!host.Addresses.Any(a => PortLease.PublicAddress(a.Endpoint.Address)))
-                    host.status = "No public mapping. CGNAT or router policy may prevent direct internet access.";
+                    host.status = "LAN only. No public endpoint found. Try another host, public IPv6 or manual TCP forwarding. CGNAT may block hosting.";
             }
             return host;
         }

@@ -6,9 +6,27 @@ You need no account, hosted service, or separate server for direct rooms.
 
 ## Start on Windows
 
-Use the same **0.4.0 candidate** on both PCs. It is currently unpublished.
-The [public downloads](https://github.com/Omveer-07/Watch2gether/releases)
-for 0.2.0 lack direct rooms.
+Close old copies of Watch2Gether. On **each PC**, run this in PowerShell
+to install or upgrade to the newest P2P build, including testing prereleases.
+Review the [installer](https://github.com/Omveer-07/Watch2gether/releases/download/v0.4.1/install.ps1)
+before running downloaded code.
+
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod 'https://github.com/Omveer-07/Watch2gether/releases/download/v0.4.1/install.ps1')))
+watch2gether --version
+watch2gether --check-peer
+```
+
+Expect 0.4.1 or later. The check creates a temporary encrypted local room.
+It cannot verify reachability across the internet. The old stable installer
+at releases/latest skips prereleases. If you still see an old version,
+run `where.exe watch2gether` outside the old ZIP folder and check the first
+path. The installer manages `%LOCALAPPDATA%\Programs\Watch2Gether`.
+Do not launch an old extracted copy or a stale shortcut.
+
+### Portable alternative
+
+Download the [0.4.1 testing prerelease](https://github.com/Omveer-07/Watch2gether/releases/tag/v0.4.1).
 
 1. Compare `Get-FileHash .\Watch2Gether-win-x64.zip` with the trusted release checksum.
 2. Extract the ZIP and open **Watch2Gether.exe**. The .NET runtime is included.
@@ -24,14 +42,17 @@ preferred for broader format support. The installer offers it only with
 
 ## Watch together
 
-1. Choose **Settings > Direct P2P** (default unless WATCH2GETHER_SERVER is set).
+1. Choose **Settings > Direct P2P** (default at startup, even with a saved server address).
    Choose **Host Room**, enter your name and select **Private LAN** or
    **Internet (try temporary router mapping)**. Permit the host app on
    the intended Windows firewall profile if prompted.
 2. On trusted Wi-Fi share the eight-character code. If discovery fails,
-   send the complete **LAN** invitation. Across networks send the entire
+   send the complete **LAN** invitation. Across networks press **C** to copy the entire
    **Internet** invitation beginning with `W2G1|` through a trusted private channel.
    It contains the host IP, port, code and certificate fingerprint.
+   Press **C** again for an alternate address if available. An eight-character
+   direct code never works across the internet. If no Internet invitation
+   appears, try another host or see troubleshooting below.
 3. Guests open **Join Room**, enter a name and paste the code or invitation.
    The host verifies the person separately and presses **Y** or **N**.
    Display names alone prove no identity.
@@ -93,7 +114,7 @@ dotnet build -c Release
 dotnet run --project tests/Peer -c Release
 .\scripts\Test-Connection.ps1
 .\scripts\Test-Relay.ps1
-.\scripts\Package-Windows.ps1 -Version 0.4.0
+.\scripts\Package-Windows.ps1 -Version 0.4.1
 .\scripts\Test-Installer.ps1
 ```
 

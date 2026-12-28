@@ -41,15 +41,18 @@ function Test-ReleaseUpdate {
     $releaseTag = 'v' + $expected.Split(' ')[1]
     $releaseUrl = "https://github.com/Omveer-07/Watch2gether/releases/download/$releaseTag"
     function Invoke-RestMethod($Uri, $TimeoutSec) {
-        if ($Uri -ne 'https://api.github.com/repos/Omveer-07/Watch2gether/releases/latest') {
+        if ($Uri -ne 'https://api.github.com/repos/Omveer-07/Watch2gether/releases?per_page=100') {
             throw "Unexpected API URL $Uri"
         }
-        return @{
+        [pscustomobject]@{ tag_name = 'v0.2.0'; prerelease = $false }
+        [pscustomobject]@{ tag_name = 'v99.0.0'; draft = $true }
+        [pscustomobject]@{
+            prerelease = $true
             tag_name = $releaseTag
             assets = @([pscustomobject]@{
                 name = 'Watch2Gether-win-x64.zip'
                 digest = 'sha256:' + (Get-FileHash -LiteralPath $zip).Hash
-            })
+            }, [pscustomobject]@{ name = 'Watch2Gether-win-x64.zip.sha256' })
         }
     }
     function Invoke-WebRequest([switch]$UseBasicParsing, $Uri, $OutFile, $TimeoutSec) {
@@ -103,8 +106,25 @@ try {
     if ((watch2gether --version) -ne $expected) { throw 'Failed update damaged the installation.' }
     New-Item -ItemType Directory -Path "$target\mpv\portable_config" -Force | Out-Null
     Set-Content -LiteralPath "$target\mpv\portable_config\test.txt" -Value 'keep'
-    Set-Content -LiteralPath "$target\VERSION.txt" -Value '0.0.0'
+    $legacy = Join-Path $PSScriptRoot '..\artifacts\releases\v0.2.0\assets\Watch2Gether-win-x64.zip'
+    if (Test-Path -LiteralPath $legacy) {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $old = [IO.Compression.ZipFile]::OpenRead($legacy)
+        try {
+            foreach ($file in 'Watch2Gether.exe','VERSION.txt') {
+                $entry = $old.Entries | Where-Object { $_.FullName.Replace('\','/') -eq "Watch2Gether/$file" }
+                [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, "$target\$file", $true)
+            }
+        } finally { $old.Dispose() }
+        if ((Get-Content "$target\VERSION.txt") -ne '0.2.0') { throw 'Incorrect legacy fixture.' }
+        Write-Host 'Testing upgrade over v0.2.0 executable.'
+    } else {
+        Set-Content -LiteralPath "$target\VERSION.txt" -Value '0.2.0'
+    }
     Test-ReleaseUpdate
+    if ((watch2gether --version) -ne $expected) { throw 'Upgrade left an outdated executable.' }
+    watch2gether --check-peer
+    if ($LASTEXITCODE) { throw 'Failed to host after upgrade.' }
     if ('Watch2Gether ' + (Get-Content -LiteralPath "$target\VERSION.txt" -Raw).Trim() -ne $expected) {
         throw 'Update did not replace the previous version.'
     }

@@ -33,7 +33,9 @@ if (args is ["--check-peer"])
         await connection.StartAsync(timeout.Token);
         if (await connection.InvokeAsync<string>("Ping", timeout.Token) != "Pong")
             throw new IOException("Unexpected peer response.");
-        Console.WriteLine("Direct TLS peer check passed.");
+        if (await connection.InvokeAsync<string?>("CreateInternetRoom", "SelfTest", service.HostKey, timeout.Token) is { } error)
+            throw new IOException(error);
+        Console.WriteLine("Direct TLS peer check and room creation passed.");
     }
     catch (Exception error)
     {
@@ -56,7 +58,7 @@ if (Console.IsInputRedirected || Console.IsOutputRedirected)
     return;
 }
 
-bool direct = string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("WATCH2GETHER_SERVER"));
+bool direct = true; // Legacy addresses apply only to explicit server operations.
 while (true)
 {
     AnsiConsole.Clear();

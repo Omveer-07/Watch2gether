@@ -34,6 +34,12 @@ var room2 = await Create(other, second);
 Check(first.Local.Endpoint.Port != second.Local.Endpoint.Port && room != room2, "two rooms");
 Check(PeerAddress.Parse(first.Local.Invite(room), out var parsed, out var peer) &&
     parsed == room && peer == first.Local, "self-contained invitation");
+var ipv6 = first.Local with { Endpoint = new IPEndPoint(IPAddress.Parse("2606:4700::1111"), 5000) };
+Check(PeerAddress.Parse(ipv6.Invite(room).Insert(50, "\r\n"), out _, out var parsed6) && parsed6 == ipv6,
+    "wrapped IPv6 invitation");
+first.Addresses.Add(first.Local);
+first.Addresses.Add(ipv6);
+Check(first.RemoteAddresses.Single() == ipv6, "never advertise loopback for remote guests");
 Check(!PeerAddress.Parse("W2G1|ABCD1234|file:///bad|bad", out _, out _), "invalid invitation rejected");
 await using (var bad = (first.Local with { Pin = second.Local.Pin }).Connect(true))
 {

@@ -17,7 +17,7 @@ internal sealed record PeerAddress(IPEndPoint Endpoint, string Pin)
     {
         code = "";
         address = null;
-        var parts = text.Trim().Split('|');
+        var parts = string.Concat(text.Where(c => !char.IsWhiteSpace(c))).Split('|');
         if (parts.Length != 4 || parts[0] != "W2G1" ||
             !ValidCode(parts[1]) || !IPEndPoint.TryParse(parts[2], out var endpoint) ||
             endpoint.Port == 0 || endpoint.Address.Equals(IPAddress.Any) ||

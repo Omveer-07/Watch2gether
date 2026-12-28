@@ -56,8 +56,39 @@ internal sealed class Discovery : IAsyncDisposable
     public static async Task<PeerAddress?> FindAsync(string code, IPAddress? local = null)
     {
         if (!PeerAddress.ValidCode(code)) return null;
+        if (local != null) return await QueryAsync(code, local, CancellationToken.None);
+
+        // A VPN or virtual switch may be listed before the actual Wi-Fi adapter.
+        using var stop = new CancellationTokenSource();
+        var queries = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+            .Where(i => i.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up && i.SupportsMulticast)
+            .SelectMany(i => i.GetIPProperties().UnicastAddresses)
+            .Select(a => a.Address).Where(LanAddress.IsPrivate).Distinct()
+            .Select(ip => QueryAsync(code, ip, stop.Token)).ToList();
+        while (queries.Count > 0)
+        {
+            var completed = await Task.WhenAny(queries);
+            queries.Remove(completed);
+            if (await completed is { } match)
+            {
+                stop.Cancel();
+                await Task.WhenAll(queries);
+                return match;
+            }
+        }
+        return null;
+    }
+
+    private static async Task<PeerAddress?> QueryAsync(string code, IPAddress ip, CancellationToken token)
+    {
+        try { return await ProbeAsync(code, ip, token); }
+        catch (SocketException) { return null; }
+        catch (OperationCanceledException) { return null; }
+    }
+
+    private static async Task<PeerAddress?> ProbeAsync(string code, IPAddress ip, CancellationToken token)
+    {
         using var udp = new UdpClient(AddressFamily.InterNetwork);
-        var ip = local ?? LanAddress.Find("auto")?.Address;
         if (ip != null)
         {
             udp.Client.Bind(new IPEndPoint(ip, 0));
@@ -67,7 +98,9 @@ internal sealed class Discovery : IAsyncDisposable
         var query = "W2G1?" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
         for (var attempt = 0; attempt < 3; attempt++)
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(850));
+            token.ThrowIfCancellationRequested();
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(850);
             await udp.SendAsync(Encoding.ASCII.GetBytes(query), new IPEndPoint(Group, Port));
             try
             {
@@ -77,7 +110,7 @@ internal sealed class Discovery : IAsyncDisposable
                     if (response.Buffer.Length > 180) continue;
                     var parts = Encoding.ASCII.GetString(response.Buffer).Split('|');
                     if (parts.Length != 4 || parts[0] != query || !ushort.TryParse(parts[1], out var port) || port == 0 ||
-                        parts[2].Length != 64 || parts[3].Length != 64 || !parts[3].All(Uri.IsHexDigit)) continue;
+                        parts[2].Length != 64 || !parts[2].All(Uri.IsHexDigit) || parts[3].Length != 64 || !parts[3].All(Uri.IsHexDigit)) continue;
                     var proof = Proof(code, $"{query}|{parts[1]}|{parts[2]}");
                     if (CryptographicOperations.FixedTimeEquals(proof, Convert.FromHexString(parts[3])))
                         return new PeerAddress(new IPEndPoint(response.RemoteEndPoint.Address, port), parts[2]);

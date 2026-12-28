@@ -1,17 +1,17 @@
-# New package: Omveer.Watch2Gether version 0.4.0
+# New package: Omveer.Watch2Gether version 0.4.1
 
 Target [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) on master.
 Copy only the three YAML files from this directory's
-`manifests/o/Omveer/Watch2Gether/0.4.0/` into the same path at the upstream root.
+`manifests/o/Omveer/Watch2Gether/0.4.1/` into the same path at the upstream root.
 Review the [contributor checklist](https://github.com/microsoft/winget-pkgs/blob/master/doc/FirstContribution.md)
-and complete any Microsoft CLA prompt personally. The 0.4.0 candidate includes the project MIT license.
+and complete any Microsoft CLA prompt personally. The 0.4.1 candidate includes the project MIT license.
 
 ## Publication hold
 
 The older public 0.2.0 archive used Windows separators, which WinGet refused.
 The new packager writes forward-slash ZIP names, checks them before manifest
-generation, and keeps Windows paths in NestedInstallerFiles. The 0.4.0 URL
-is pending publication. Do not submit a PR until the public download has
+generation, and keeps Windows paths in NestedInstallerFiles. The 0.4.1 URL
+targets a testing prerelease. Hold submission for a stable build. Do not submit a PR until the public download has
 been tested. Direct rooms require no configured origin. Regenerate and revalidate the manifests after
 any change to the ZIP. Confirm there is no existing PR or package version.
 
@@ -21,7 +21,7 @@ Run from the Watch2Gether root. Use a clean Windows test environment with
 local manifests already enabled for the installation test.
 
 ```powershell
-$dir = 'winget/manifests/o/Omveer/Watch2Gether/0.4.0'
+$dir = 'winget/manifests/o/Omveer/Watch2Gether/0.4.1'
 winget validate --manifest $dir
 
 winget install --manifest $dir
@@ -37,12 +37,12 @@ winget uninstall --id 'ARP\User\X64\Omveer.Watch2Gether__DefaultSource' --exact
 
 ## Proposed PR description
 
-Adds Watch2Gether 0.4.0 for Windows x64 using the
-[official release](https://github.com/Omveer-07/Watch2gether/releases/tag/v0.4.0).
+Adds Watch2Gether 0.4.1 for Windows x64 using the
+[official release](https://github.com/Omveer-07/Watch2gether/releases/tag/v0.4.1).
 The portable ZIP contains a self-contained .NET client and server.
 WinGet provides the two command aliases and uses Windows playback when mpv is absent.
 
-- [x] Checked for duplicate packages and pull requests.
+- [ ] Checked for duplicate packages and pull requests.
 - [x] One package version with three manifest files.
 - [x] Passed winget validate and all three 1.28.0 JSON schemas.
 - [ ] Verify the published SHA-256 and install from the public URL.

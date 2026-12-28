@@ -40,7 +40,7 @@ static class RoomScreen
                 code = code.ToUpperInvariant();
                 peer = await Discovery.FindAsync(code);
                 if (peer == null)
-                    return "Room not found on this LAN. Ask the host for a full invitation. Check multicast and firewall settings.";
+                    return "Room not found on this LAN. Across networks ask the host to choose Internet and press C. On Wi-Fi try the full LAN invitation.";
             }
             else if (!PeerAddress.Parse(code, out code, out peer))
                 return "Invalid invitation. Paste the full W2G1 string or an eight-character LAN code.";
@@ -117,6 +117,7 @@ static class RoomScreen
             Movie? movie = null;
             string? notice = null;
             bool redraw = true;
+            int nextInvite = 0;
             long openedSession = 0;
             string? shownPrompt = null;
             string? shownStatus = null;
@@ -161,16 +162,22 @@ static class RoomScreen
                 if (prompt != shownPrompt || status != shownStatus) redraw = true;
                 if (roster is not null && (redraw || update is not null || selection is not null))
                 {
-                    Draw(roster, name, movie, notice);
+                    Draw(roster, name, movie, notice, peer != null);
                     if (service != null)
                     {
                         service.Announce(roster.Code);
-                        AnsiConsole.WriteLine("Share one complete invitation privately. Check the host fingerprint with your guest.");
-                        foreach (var endpoint in service.Addresses)
+                        var remote = service.RemoteAddresses.ToArray();
+                        if (remote.Length > 0)
                         {
-                            var label = PortLease.PublicAddress(endpoint.Endpoint.Address) ? "Internet" : "LAN";
-                            AnsiConsole.WriteLine($"{label}: {endpoint.Invite(roster.Code)}");
+                            AnsiConsole.WriteLine("Internet guests need the FULL invitation. [C] Copy it privately. Check the fingerprint.");
+                            foreach (var endpoint in remote)
+                                AnsiConsole.WriteLine($"Internet: {endpoint.Invite(roster.Code)}");
+                            if (remote.Length > 1) AnsiConsole.WriteLine("Press C again to copy the next address if the first fails.");
                         }
+                        else if (service.Internet)
+                            AnsiConsole.WriteLine("No Internet invitation available. The short code works only on this LAN.");
+                        foreach (var endpoint in service.Addresses.Where(a => !PortLease.PublicAddress(a.Endpoint.Address)))
+                            AnsiConsole.WriteLine($"LAN: {endpoint.Invite(roster.Code)}");
                         if (service.Addresses.Count == 0)
                             AnsiConsole.WriteLine($"Same PC only: {service.Local.Invite(roster.Code)}");
                     }
@@ -191,6 +198,20 @@ static class RoomScreen
 
                 var key = autoStart ? ConsoleKey.P : Console.ReadKey(true).Key;
                 if (inbox != null && await inbox.HandleAsync(key)) continue;
+                if (key == ConsoleKey.C && service != null && roster != null)
+                {
+                    var choices = service.RemoteAddresses.ToArray();
+                    if (choices.Length == 0) notice = "No internet invitation. Use the LAN code on the same network.";
+                    else
+                    {
+                        var selected = choices[nextInvite++ % choices.Length];
+                        notice = CopyInvitation(selected.Invite(roster.Code))
+                            ? $"Copied Internet invitation for {selected.Endpoint}. Send privately."
+                            : "Clipboard busy. Copy the entire W2G1 invitation manually.";
+                    }
+                    redraw = true;
+                    continue;
+                }
                 if (key == ConsoleKey.L)
                 {
                     using var leaveTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -266,10 +287,24 @@ static class RoomScreen
         }
     }
 
-    private static void Draw(Roster roster, string name, Movie? movie, string? notice)
+    private static bool CopyInvitation(string invitation)
+    {
+        bool copied = false;
+        var thread = new Thread(() =>
+        {
+            try { System.Windows.Clipboard.SetText(invitation); copied = true; }
+            catch (System.Runtime.InteropServices.ExternalException) { }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        return copied;
+    }
+
+    private static void Draw(Roster roster, string name, Movie? movie, string? notice, bool direct)
     {
         AnsiConsole.Clear();
-        AnsiConsole.MarkupLineInterpolated($"Room code: [bold cyan]{roster.Code}[/]");
+        AnsiConsole.MarkupLineInterpolated($"{(direct ? "LAN-only code" : "Room code")}: [bold cyan]{roster.Code}[/]");
         AnsiConsole.WriteLine($"Host: {roster.Host}");
         AnsiConsole.WriteLine($"Participants ({roster.Members.Length})");
         foreach (var member in roster.Members)

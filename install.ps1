@@ -60,7 +60,7 @@ function Update-CommandPath([bool]$Remove) {
             $entries = @()
             if ($path) { $entries = @($path.Split(';')) }
             $kept = @($entries | Where-Object { $_.Trim('"').TrimEnd('\') -ne $target })
-            if (!$Remove) { $kept += $target }
+            if (!$Remove) { $kept = @($target) + $kept }
             $new = $kept -join ';'
             if ($new -ceq [string]$path) { continue }
             if ($scope -eq 'Process') { $env:Path = $new }
@@ -93,13 +93,20 @@ function Get-VerifiedPackage([string]$Work) {
         $archive = (Get-Item -LiteralPath $PackagePath).FullName
         $checksum = Get-Content -LiteralPath "$archive.sha256" -Raw
     } else {
-        $selector = if ($Version) { 'tags/v' + $Version.TrimStart('v') } else { 'latest' }
-        $api = "https://api.github.com/repos/$repo/releases/$selector"
-        $release = Invoke-RestMethod -Uri $api -TimeoutSec 30
+        # GitHub /latest omits prereleases. This installer follows P2P builds.
+        $api = "https://api.github.com/repos/$repo/releases"
+        if ($Version) { $api += '/tags/v' + $Version.TrimStart('v') }
+        else { $api += '?per_page=100' }
+        $available = Invoke-RestMethod -Uri $api -TimeoutSec 30
+        $release = $available | Where-Object {
+            !$_.draft -and $_.tag_name -cmatch '^v\d+\.\d+\.\d+$' -and
+            [version]$_.tag_name.Substring(1) -ge [version]'0.4.1' -and
+            (!$Version -or $_.tag_name -ceq ('v' + $Version.TrimStart('v'))) -and
+            ($_.assets.name -contains $asset) -and ($_.assets.name -contains "$asset.sha256")
+        } | Sort-Object { [version]$_.tag_name.Substring(1) } -Descending | Select-Object -First 1
+        if (!$release) { throw 'No published P2P package found. Refusing to install a legacy build.' }
         $tag = $release.tag_name
-        if ($tag -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$' -or $release.draft -or $release.prerelease) {
-            throw 'Expected a published stable vX.Y.Z release.'
-        }
+        if ($release.prerelease) { Write-Host "Installing P2P testing prerelease $tag." }
         $base = "https://github.com/$repo/releases/download/$tag"
         $archive = Join-Path $Work $asset
         $checksum = (Invoke-WebRequest -UseBasicParsing -Uri "$base/$asset.sha256" -TimeoutSec 30).Content
@@ -129,6 +136,10 @@ function Get-VerifiedPackage([string]$Work) {
     $number = (Get-Content -LiteralPath "$app\VERSION.txt" -Raw).Trim()
     if ($number -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$' -or (!$PackagePath -and "v$number" -ne $tag)) {
         throw 'Package version mismatch.'
+    }
+    if ([version]$number -lt [version]'0.4.1' -or
+        (& "$app\Watch2Gether.exe" --version) -ne "Watch2Gether $number") {
+        throw 'Expected a P2P executable matching VERSION.txt.'
     }
     Set-Content -LiteralPath "$app\$marker" -Value $owner -Encoding Ascii
     return $app
@@ -168,7 +179,7 @@ try {
         $number = (Get-Content -LiteralPath "$app\VERSION.txt" -Raw).Trim()
         if ($installed) {
             $oldVersion = (Get-Content -LiteralPath "$target\VERSION.txt" -Raw).Trim()
-            if ($Update -and [version]$number -lt [version]$oldVersion) { throw 'Update would downgrade Watch2Gether.' }
+            if ([version]$number -lt [version]$oldVersion) { throw 'Update would downgrade Watch2Gether.' }
             $config = Join-Path $target 'mpv\portable_config'
             if (Test-Path -LiteralPath $config -PathType Container) {
                 New-Item -ItemType Directory -Path "$app\mpv\portable_config" -Force | Out-Null
