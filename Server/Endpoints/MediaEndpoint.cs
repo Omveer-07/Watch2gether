@@ -4,7 +4,7 @@ namespace Watch2Gether.Server.Endpoints;
 
 static class MediaEndpoint
 {
-    public static async Task ServeAsync(Guid movieId, HttpContext context, RoomManager rooms)
+    public static async Task ServeAsync(Guid movieId, HttpContext context, RoomManager rooms, MediaBudget budget)
     {
         context.Response.Headers.CacheControl = "private, no-store";
         var header = context.Request.Headers.Authorization.ToString();
@@ -21,6 +21,20 @@ static class MediaEndpoint
         using var registration = grant.Revoked.Register(context.Abort);
         try
         {
+            if (grant.Relay != null)
+            {
+                try { await InternetMedia.StreamAsync(context, grant.Relay, budget); }
+                catch (Exception e) when (e is OperationCanceledException or IOException or System.Threading.Channels.ChannelClosedException)
+                {
+                    if (context.Response.HasStarted) context.Abort();
+                    else
+                    {
+                        context.Response.Clear();
+                        context.Response.StatusCode = 503;
+                    }
+                }
+                return;
+            }
             await using var stream = File.OpenRead(grant.Path);
             await Results.File(stream, "application/octet-stream", enableRangeProcessing: true)
                 .ExecuteAsync(context);

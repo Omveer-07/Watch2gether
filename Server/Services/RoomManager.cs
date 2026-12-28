@@ -5,20 +5,23 @@ using Watch2Gether.Shared;
 
 namespace Watch2Gether.Server.Services;
 
-public sealed class RoomManager(IHubContext<WatchRoomHub> hub)
+public sealed partial class RoomManager(IHubContext<WatchRoomHub> hub, InternetSettings settings)
 {
     private sealed record Room(string Code, string HostId)
     {
         public Dictionary<string, string> Members { get; } = new();
+        public DateTimeOffset Expires { get; init; }
+        public Dictionary<string, (string Name, DateTimeOffset Until)> Tickets { get; } = new();
+        public Dictionary<string, string> GuestKeys { get; } = new();
         public Movie? Selection { get; set; }
     }
 
-    private sealed record Movie(Guid Id, string Path, FileStream Handle)
+    private sealed record Movie(Guid Id, string Path, FileStream? Handle, RelayMovie? Relay = null)
     {
         public string Route => $"/media/{Id}";
         public PlaybackState? Playback { get; set; }
     }
-    public sealed record Grant(Guid MovieId, string Path, CancellationToken Revoked);
+    public sealed record Grant(Guid MovieId, string Path, CancellationToken Revoked, RelayMovie? Relay);
     private readonly Dictionary<string, Grant> grants = new();
     private readonly Dictionary<string, (string Token, CancellationTokenSource Lifetime)> access = new();
 
@@ -44,14 +47,19 @@ public sealed class RoomManager(IHubContext<WatchRoomHub> hub)
             Room room;
             if (code is null)
             {
+                if (settings.Enabled && rooms.Count >= settings.MaxRooms) return "Server at capacity.";
                 do
                 {
-                    code = RandomNumberGenerator.GetString(Alphabet, 6);
+                    code = RandomNumberGenerator.GetString(Alphabet, settings.Enabled ? 8 : 6);
                 } while (rooms.ContainsKey(code));
-                room = new Room(code, id);
+                room = new Room(code, id)
+                {
+                    Expires = DateTimeOffset.UtcNow.AddMinutes(settings.RoomMinutes)
+                };
             }
             else
             {
+                if (settings.Enabled) return "Host approval required.";
                 code = code.Trim().ToUpperInvariant();
                 if (code.Length != 6 || !rooms.TryGetValue(code, out var existing))
                     return "Invalid room code or room closed.";
@@ -60,19 +68,34 @@ public sealed class RoomManager(IHubContext<WatchRoomHub> hub)
                     return "That display name is already in use.";
             }
 
-            await hub.Groups.AddToGroupAsync(id, room.Code);
-            rooms[room.Code] = room;
-            membership.Add(id, room);
-            room.Members.Add(id, name);
-            await PublishAsync(room);
-            if (room.Selection is not null)
-                await ShareAsync(id, room.Selection);
+            await AddMemberAsync(room, id, name);
             return null;
         }
         finally
         {
             gate.Release();
         }
+    }
+
+    private async Task AddMemberAsync(Room room, string id, string name)
+    {
+        await hub.Groups.AddToGroupAsync(id, room.Code);
+        rooms[room.Code] = room;
+        membership.Add(id, room);
+        room.Members.Add(id, name);
+        await PublishAsync(room);
+        if (room.Selection is not null)
+            await ShareAsync(id, room.Selection);
+    }
+
+    private async Task ReplaceAsync(Room room, Movie movie)
+    {
+        ReleaseMovie(room);
+        room.Selection = movie;
+        foreach (var member in room.Members.Keys)
+            Revoke(member);
+        foreach (var member in room.Members.Keys)
+            await ShareAsync(member, movie);
     }
 
     public async Task<string?> SelectMovieAsync(string id, string relativePath)
@@ -83,6 +106,7 @@ public sealed class RoomManager(IHubContext<WatchRoomHub> hub)
             if (!membership.TryGetValue(id, out var room) || room.HostId != id)
                 return "Only the host can select a movie.";
 
+            if (settings.Enabled) return "Internet rooms require an outbound media connection.";
             // Only accept an exact match from discovery, never open a path supplied by a client.
             var root = MovieDiscovery.GetDownloadsFolder();
             var path = MovieDiscovery.FindMovies(root)
@@ -92,12 +116,7 @@ public sealed class RoomManager(IHubContext<WatchRoomHub> hub)
 
             // Keep a read lock on Windows so the selected file cannot be replaced between ranges.
             var movie = new Movie(Guid.NewGuid(), path, File.OpenRead(path));
-            room.Selection?.Handle.Dispose();
-            room.Selection = movie;
-            foreach (var member in room.Members.Keys)
-                Revoke(member);
-            foreach (var member in room.Members.Keys)
-                await ShareAsync(member, movie);
+            await ReplaceAsync(room, movie);
             return null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -148,7 +167,7 @@ public sealed class RoomManager(IHubContext<WatchRoomHub> hub)
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var lifetime = new CancellationTokenSource();
         access.Add(id, (token, lifetime));
-        grants.Add(token, new Grant(movie.Id, movie.Path, lifetime.Token));
+        grants.Add(token, new Grant(movie.Id, movie.Path, lifetime.Token, movie.Relay));
         await hub.Clients.Client(id).SendAsync("MovieAvailable", Path.GetFileName(movie.Path),
             movie.Route, token);
         if (movie.Playback is not null)
@@ -181,39 +200,47 @@ public sealed class RoomManager(IHubContext<WatchRoomHub> hub)
         }
     }
 
-    public async Task LeaveAsync(string id)
+    public async Task LeaveAsync(string id, bool disconnected = false)
     {
         await gate.WaitAsync();
-        try
+        try { await RemoveMemberAsync(id, disconnected); }
+        finally { gate.Release(); }
+    }
+
+    private async Task RemoveMemberAsync(string id, bool disconnected)
+    {
+        if (!membership.Remove(id, out var room))
+            return;
+
+        if (room.GuestKeys.Remove(id, out var ticket))
         {
-            if (!membership.Remove(id, out var room))
-                return;
-
-            room.Members.Remove(id);
-            Revoke(id);
-            await hub.Groups.RemoveFromGroupAsync(id, room.Code);
-            if (room.HostId != id)
-            {
-                await PublishAsync(room);
-                return;
-            }
-
-            rooms.Remove(room.Code);
-            room.Selection?.Handle.Dispose();
-            foreach (var guest in room.Members.Keys)
-            {
-                membership.Remove(guest);
-                Revoke(guest);
-            }
-
-            await hub.Clients.Group(room.Code).SendAsync("RoomClosed");
-            foreach (var guest in room.Members.Keys)
-                await hub.Groups.RemoveFromGroupAsync(guest, room.Code);
+            if (disconnected)
+                room.Tickets[ticket] = (room.Members[id], DateTimeOffset.UtcNow.AddSeconds(60));
+            else
+                room.Tickets.Remove(ticket);
         }
-        finally
+        room.Members.Remove(id);
+        Revoke(id);
+        await hub.Groups.RemoveFromGroupAsync(id, room.Code);
+        if (room.HostId != id)
         {
-            gate.Release();
+            await PublishAsync(room);
+            return;
         }
+
+        rooms.Remove(room.Code);
+        ReleaseMovie(room);
+        foreach (var pending in requests.Values.Where(p => p.Room == room))
+            pending.Decision.TrySetResult(false);
+        foreach (var guest in room.Members.Keys)
+        {
+            membership.Remove(guest);
+            Revoke(guest);
+        }
+
+        await hub.Clients.Group(room.Code).SendAsync("RoomClosed");
+        foreach (var guest in room.Members.Keys)
+            await hub.Groups.RemoveFromGroupAsync(guest, room.Code);
     }
 
     private Task PublishAsync(Room room) =>
