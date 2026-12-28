@@ -10,7 +10,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-if ($env:OS -ne 'Windows_NT' -or ![Environment]::Is64BitOperatingSystem) {
+if ($env:OS -ne 'Wind
+ows_NT' -or ![Environment]::Is64BitOperatingSystem) {
     throw 'Watch2Gether requires 64-bit Windows.'
 }
 
