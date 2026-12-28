@@ -1,7 +1,8 @@
+param([string]$OutputDirectory = (Join-Path (Split-Path $PSScriptRoot -Parent) 'artifacts'))
 $ErrorActionPreference = 'Stop'
-$root = Split-Path $PSScriptRoot -Parent
-$installer = Join-Path $root 'artifacts/install.ps1'
-$zip = Join-Path $root 'artifacts/Watch2Gether-win-x64.zip'
+$root = (Resolve-Path -LiteralPath $OutputDirectory).Path
+$installer = Join-Path $root 'install.ps1'
+$zip = Join-Path $root 'Watch2Gether-win-x64.zip'
 $temp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $work = Join-Path $temp ("w2g-test-" + [Guid]::NewGuid().ToString('N'))
 $originalLocal = $env:LOCALAPPDATA

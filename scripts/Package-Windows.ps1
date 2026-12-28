@@ -1,10 +1,11 @@
 param(
+    [string]$CloudUrl = $env:WATCH2GETHER_CLOUD_URL,
+    [string]$OutputDirectory = 'artifacts',
     [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '1.0.0'
 )
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 function Get-ReleaseInput([string]$Name, [string]$Url) {
     $file = Join-Path $cache $Name
@@ -17,11 +18,18 @@ function Get-ReleaseInput([string]$Name, [string]$Url) {
 $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root
 try {
+    if ($CloudUrl) {
+        $endpoint = [Uri]$CloudUrl
+        if (!$endpoint.IsAbsoluteUri -or $endpoint.Scheme -ne 'https' -or $endpoint.UserInfo -or
+            $endpoint.PathAndQuery -ne '/' -or $endpoint.Fragment -or $endpoint.Port -le 0) {
+            throw 'CloudUrl must be an HTTPS origin without credentials, path, query or fragment.'
+        }
+    }
     $cache = New-Item -ItemType Directory -Force -Path obj/portable-inputs
     $build = New-Item -ItemType Directory -Path ("obj/release-" + [guid]::NewGuid().ToString('N'))
     $stage = New-Item -ItemType Directory -Path "$build/Watch2Gether"
     $licenses = New-Item -ItemType Directory -Path "$stage/licenses"
-    $out = New-Item -ItemType Directory -Force -Path artifacts
+    $out = New-Item -ItemType Directory -Force -Path $OutputDirectory
     $zip = "$out/Watch2Gether-win-x64.zip"
 
     $projects = [ordered]@{
@@ -52,9 +60,12 @@ try {
     if (@(Get-ChildItem "$licenses/Microsoft*.txt").Count -ne 4) { throw 'Missing runtime notices.' }
     $assets.libraries.PSObject.Properties.Name | Where-Object { $_ -notmatch 'ILLink' } |
         Sort-Object | Set-Content "$licenses/NuGet-packages.txt" -Encoding UTF8
-    Copy-Item -LiteralPath README.md,START-HERE.txt,THIRD-PARTY-NOTICES.txt,install.ps1 -Destination $stage
+    Copy-Item -LiteralPath README.md,START-HERE.txt,THIRD-PARTY-NOTICES.txt,LICENSE,install.ps1,INTERNET.md,LAN-TEST.md -Destination $stage
+    if ($CloudUrl) {
+        $endpoint.GetLeftPart([UriPartial]::Authority) | Set-Content "$stage/cloud-url.txt" -Encoding Ascii
+    }
     $Version | Set-Content "$stage/VERSION.txt" -Encoding Ascii
-    [IO.Compression.ZipFile]::CreateFromDirectory($stage.FullName, "$build/package.zip", [IO.Compression.CompressionLevel]::Optimal, $true)
+    & "$PSScriptRoot/New-PortableZip.ps1" -Directory $stage.FullName -Destination "$build/package.zip"
     Copy-Item -LiteralPath "$build/package.zip" -Destination $zip -Force
     Copy-Item -LiteralPath install.ps1 -Destination $out -Force
     $hash = (Get-FileHash $zip).Hash.ToLowerInvariant()
@@ -66,7 +77,7 @@ try {
     }
     $checksums | Set-Content "$out/SHA256SUMS.txt" -Encoding Ascii
     # Keep the WinGet installer metadata tied to the exact release asset.
-    & "$PSScriptRoot/New-WinGetManifest.ps1" -Version $Version -Archive $zip
+    & "$PSScriptRoot/New-WinGetManifest.ps1" -Version $Version -Archive $zip -OutputDirectory $out.FullName
     Get-Item $zip | Select-Object FullName, Length
 } finally {
     Pop-Location

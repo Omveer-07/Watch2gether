@@ -7,6 +7,10 @@ on:
         description: Stable version (X.Y.Z)
         required: true
         type: string
+      cloud_url:
+        description: Optional public HTTPS relay origin (never a secret)
+        required: false
+        type: string
       draft:
         description: Create an unpublished GitHub Release draft after testing
         type: boolean
@@ -29,10 +33,16 @@ jobs:
           dotnet-version: '10.0.x'
       - run: dotnet build Watch2Gether.slnx -c Release
       - run: ./scripts/Test-Connection.ps1
+      - run: ./scripts/Test-Relay.ps1
       - name: Package client, server and licenses
         env:
           RELEASE_VERSION: ${{ inputs.version }}
+          WATCH2GETHER_CLOUD_URL: ${{ inputs.cloud_url }}
         run: ./scripts/Package-Windows.ps1 -Version $env:RELEASE_VERSION
+      - name: Package framework-dependent Linux server
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: ./scripts/Package-Linux.ps1 -Version $env:RELEASE_VERSION
       - name: Test install, update, launch and removal
         run: ./scripts/Test-Installer.ps1
       - uses: actions/upload-artifact@v4
@@ -43,6 +53,8 @@ jobs:
           path: |
             artifacts/Watch2Gether-win-x64.zip
             artifacts/Watch2Gether-win-x64.zip.sha256
+            artifacts/Watch2Gether.Server-linux-x64.tar.gz
+            artifacts/Watch2Gether.Server-linux-x64.tar.gz.sha256
             artifacts/install.ps1
             artifacts/SHA256SUMS.txt
             artifacts/THIRD-PARTY-NOTICES.txt
@@ -65,4 +77,4 @@ jobs:
         run: |
           gh release create "v$RELEASE_VERSION" --draft --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "Watch2Gether $RELEASE_VERSION" \
-            --generate-notes Watch2Gether-win-x64.zip Watch2Gether-win-x64.zip.sha256 install.ps1 THIRD-PARTY-NOTICES.txt SHA256SUMS.txt
+            --generate-notes Watch2Gether-win-x64.zip Watch2Gether-win-x64.zip.sha256 install.ps1 THIRD-PARTY-NOTICES.txt SHA256SUMS.txt Watch2Gether.Server-linux-x64.tar.gz Watch2Gether.Server-linux-x64.tar.gz.sha256

@@ -22,6 +22,13 @@ Local playback
    Space pauses or resumes, Left/Right seek 10 seconds, Up/Down change
    volume and Q stops. The separate video window is expected.
 
+Internet rooms (requires a configured relay)
+--------------------------------------------
+Choose Settings, Internet. Host Room requires a private server host key.
+Join Room needs only a display name and the eight-character code. The host
+presses Y to approve or N to decline. See INTERNET.md for details.
+No internet service is included with the unconfigured test build.
+
 Rooms on the same PC
 --------------------
 1. Open Watch2Gether.Server.exe on the host PC and leave it running.

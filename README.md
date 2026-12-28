@@ -1,12 +1,13 @@
 # Watch2Gether
 
 Watch2Gether plays local movies on Windows x64. The terminal displays the
-menu and controls while mpv opens a separate video window. Settings
-is a placeholder.
+menu and controls while mpv opens a separate video window. Settings selects local, LAN or internet rooms. The local 0.3.0 candidate
+adds a private [internet relay](INTERNET.md). It requires a configured HTTPS
+origin. The public 0.2.0 release contains local and LAN functionality only.
 
 ## Install on Windows x64
 
-### Command line (available after the first stable GitHub Release)
+### Command line
 
 Open a regular PowerShell window. This one command downloads and runs the
 installer from the [latest release](https://github.com/Omveer-07/Watch2gether/releases/latest).
@@ -81,7 +82,7 @@ to use these controls while watching the position, duration and volume.
 | --- | --- |
 | Space | Pause or resume |
 | Left / Right | Seek backward or forward 10 seconds |
-| Up / Down | Raise or lower volume by 5, within 0Ã¢â‚¬â€œ100, in either window |
+| Up / Down | Raise or lower volume by 5, within 0ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ100, in either window |
 | Q | Stop and return to the main menu |
 
 The menu also returns when playback ends or you close the video window.
@@ -138,7 +139,7 @@ To assemble a versioned portable package, use 64-bit PowerShell on Windows
 with internet access. The ZIP excludes the external player. See [third-party notices](THIRD-PARTY-NOTICES.txt).
 
 ```powershell
-.\scripts\Package-Windows.ps1 -Version 1.0.0
+.\scripts\Package-Windows.ps1 -Version 0.3.0
 .\scripts\Test-Installer.ps1
 ```
 
@@ -148,11 +149,11 @@ The test script uses a temporary installation and briefly adds it to user PATH.
 
 ### Release process and WinGet
 
-Run **Actions > Package Windows CLI** with a version such as `1.0.0`. By
+Run **Actions > Package Windows CLI** with a version such as `0.3.0`. By
 default the workflow only uploads build artifacts. On master, selecting
 the draft option also creates an unpublished GitHub Release with tag
-`v1.0.0`, the ZIP, its checksum, install.ps1, THIRD-PARTY-NOTICES.txt
-and SHA256SUMS.txt. Confirm the tag matches the build, verify the hashes
+`v0.3.0`, the ZIP, its checksum, install.ps1, THIRD-PARTY-NOTICES.txt
+the Linux server archive and its checksum, and SHA256SUMS.txt. Confirm the tag matches the build, verify the hashes
 and check that the ZIP excludes external player binaries before publishing.
 
 
@@ -171,6 +172,14 @@ The packager generates three manifests under
 `artifacts/winget/manifests/o/Omveer/Watch2Gether/<version>`.
 Use the published ZIP when regenerating a released version, since rebuilds
 can change the SHA-256. See [submission notes](winget/SUBMISSION.md).
+
+## Internet rooms
+
+See [INTERNET.md](INTERNET.md) for participant instructions, security limits,
+two-network verification, and deployment. The source deployment files are in
+`deployment/`. Leave the server in its default mode for local and LAN rooms.
+Only the relay operator needs to deploy a server. Clients initiate outbound
+connections and the host plays its file locally.
 
 ## Try rooms on localhost
 

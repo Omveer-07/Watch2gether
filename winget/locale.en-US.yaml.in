@@ -7,8 +7,9 @@ PublisherUrl: https://github.com/Omveer-07
 PublisherSupportUrl: https://github.com/Omveer-07/Watch2gether/issues
 PackageName: Watch2Gether
 PackageUrl: https://github.com/Omveer-07/Watch2gether
-License: Unknown
-ShortDescription: Play local movies or watch together with synchronized playback on a trusted LAN.
+License: MIT
+LicenseUrl: https://github.com/Omveer-07/Watch2gether/blob/v@VERSION@/LICENSE
+ShortDescription: Play local movies or watch together with synchronized playback on a private LAN or configured internet relay.
 Moniker: watch2gether
 Tags:
 - media-player
