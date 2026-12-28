@@ -115,7 +115,7 @@ static class MediaPlayerService
         }
         catch (Win32Exception error) when (error.NativeErrorCode is 2 or 3)
         {
-            return "Could not find mpv. Extract the full Watch2Gether ZIP and try again.";
+            return "Could not find mpv. Check your external mpv installation.";
         }
         catch (Win32Exception error)
         {

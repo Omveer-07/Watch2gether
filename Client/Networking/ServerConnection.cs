@@ -16,7 +16,10 @@ static class ServerConnection
         var value = Environment.GetEnvironmentVariable("WATCH2GETHER_CLOUD_URL");
         var file = Path.Combine(AppContext.BaseDirectory, "cloud-url.txt");
         if (string.IsNullOrWhiteSpace(value) && File.Exists(file))
-            value = File.ReadAllText(file).Trim();
+        {
+            try { value = File.ReadAllText(file).Trim(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        }
         return Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == "https" &&
             uri.UserInfo == "" && uri.PathAndQuery == "/" && uri.Fragment == "" && uri.Port > 0
             ? uri.GetLeftPart(UriPartial.Authority) : null;
