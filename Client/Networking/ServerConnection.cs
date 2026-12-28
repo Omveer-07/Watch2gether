@@ -8,15 +8,29 @@ static class ServerConnection
     public static string BaseUrl { get; private set; } = "http://127.0.0.1:5178";
     private static string HubUrl => BaseUrl + "/watch";
 
+    public static bool Internet => BaseUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+    public static string? Override { get; set; }
+
+    public static string? CloudUrl()
+    {
+        var value = Environment.GetEnvironmentVariable("WATCH2GETHER_CLOUD_URL");
+        var file = Path.Combine(AppContext.BaseDirectory, "cloud-url.txt");
+        if (string.IsNullOrWhiteSpace(value) && File.Exists(file))
+            value = File.ReadAllText(file).Trim();
+        return Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == "https" &&
+            uri.UserInfo == "" && uri.PathAndQuery == "/" && uri.Fragment == "" && uri.Port > 0
+            ? uri.GetLeftPart(UriPartial.Authority) : null;
+    }
+
     public static bool Configure()
     {
-        var value = Environment.GetEnvironmentVariable("WATCH2GETHER_SERVER");
+        var value = Override ?? Environment.GetEnvironmentVariable("WATCH2GETHER_SERVER");
         if (string.IsNullOrWhiteSpace(value))
-            return true;
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != "http" ||
+            value = "http://127.0.0.1:5178";
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") ||
             uri.Port == 0 || uri.PathAndQuery != "/" || uri.Fragment != "" || uri.UserInfo != "")
             return false;
-        if (uri.Host != "localhost" && uri.Host != "127.0.0.1" &&
+        if (uri.Scheme == "http" && uri.Host != "localhost" && uri.Host != "127.0.0.1" &&
             (!System.Net.IPAddress.TryParse(uri.Host, out var address) || !LanAddress.IsPrivate(address)))
             return false;
         BaseUrl = uri.GetLeftPart(UriPartial.Authority);
@@ -36,7 +50,7 @@ static class ServerConnection
         return builder.Build();
     }
 
-    public const string InvalidAddress = "Set WATCH2GETHER_SERVER to the HTTP address printed by the server (no /watch suffix).";
+    public const string InvalidAddress = "Set WATCH2GETHER_SERVER to a private HTTP or trusted HTTPS base address (no /watch suffix).";
 
     public static async Task<bool> CheckAsync()
     {

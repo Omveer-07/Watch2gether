@@ -7,7 +7,7 @@ namespace Watch2Gether.Client.UI;
 
 static class PlaybackControls
 {
-    public static async Task RunAsync(MpvIpc ipc, CancellationToken token, PlaybackSync? sync)
+    public static async Task RunAsync(MpvIpc ipc, CancellationToken token, PlaybackSync? sync, JoinInbox? inbox)
     {
         bool guest = sync is { Hosting: false };
         AnsiConsole.WriteLine(guest ? "Following host   Up/Down volume   Q return to room"
@@ -33,9 +33,11 @@ static class PlaybackControls
                 var state = buffering ? "Buffering" : position.ValueKind != JsonValueKind.Number ? "Loading"
                     : paused.ValueKind == JsonValueKind.True ? "Paused" : "Playing";
                 var level = volume.ValueKind == JsonValueKind.Number ? $"{volume.GetDouble():0}%" : "--";
-                display.UpdateTarget(new Text($"{state}   {Time(position)} / {Time(duration)}   Volume {level}"));
+                var prompt = inbox?.Prompt;
+                display.UpdateTarget(new Text($"{state}   {Time(position)} / {Time(duration)}   Volume {level}" + (prompt == null ? "" : Environment.NewLine + prompt)));
 
                 var key = await ReadKeyAsync(token);
+                if (inbox != null && await inbox.HandleAsync(key)) continue;
                 if (key == ConsoleKey.Q)
                 {
                     await ipc.SendAsync(token, "quit");

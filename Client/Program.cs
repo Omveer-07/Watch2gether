@@ -38,6 +38,8 @@ while (true)
 {
     AnsiConsole.Clear();
     ShowBanner();
+    if (ServerConnection.Configure())
+        AnsiConsole.WriteLine($"Rooms: {ServerConnection.BaseUrl}");
 
     var choice = ShowMainMenu();
     switch (choice)
@@ -52,7 +54,7 @@ while (true)
                 ShowMessage(result);
             break;
         case "Settings":
-            ShowMessage("Playback settings are coming soon.");
+            ChooseMode();
             break;
         case "Test Server Connection":
             AnsiConsole.Clear();
@@ -62,6 +64,38 @@ while (true)
         case "Exit":
             AnsiConsole.WriteLine("Thanks for using Watch2Gether. Goodbye!");
             return;
+    }
+}
+
+static void ChooseMode()
+{
+    var mode = AnsiConsole.Prompt(new SelectionPrompt<string>().Title("Room connection")
+        .AddChoices("Local / LAN host", "LAN guest", "Internet", "Back"));
+    var previous = ServerConnection.Override;
+    switch (mode)
+    {
+        case "Local / LAN host":
+            ServerConnection.Override = "http://127.0.0.1:5178";
+            break;
+        case "LAN guest":
+            var address = AnsiConsole.Ask<string>("Private server address including port?");
+            ServerConnection.Override = address.StartsWith("http://") ? address : "http://" + address;
+            break;
+        case "Internet":
+            var cloud = ServerConnection.CloudUrl();
+            if (cloud == null)
+            {
+                ShowMessage("No internet relay configured. Supply an HTTPS origin in cloud-url.txt or WATCH2GETHER_CLOUD_URL.");
+                return;
+            }
+            ServerConnection.Override = cloud;
+            break;
+        default: return;
+    }
+    if (!ServerConnection.Configure())
+    {
+        ServerConnection.Override = previous;
+        ShowMessage(ServerConnection.InvalidAddress);
     }
 }
 
