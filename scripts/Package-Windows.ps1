@@ -66,9 +66,7 @@ try {
     }
     $checksums | Set-Content "$out/SHA256SUMS.txt" -Encoding Ascii
     # Keep the WinGet installer metadata tied to the exact release asset.
-    $template = Get-Content "$root/winget/installer.yaml.in" -Raw
-    $template.Replace('@VERSION@', $Version).Replace('@SHA256@', $hash.ToUpperInvariant()) |
-        Set-Content "$out/Omveer-07.Watch2Gether.installer.yaml" -Encoding Ascii
+    & "$PSScriptRoot/New-WinGetManifest.ps1" -Version $Version -Archive $zip
     Get-Item $zip | Select-Object FullName, Length
 } finally {
     Pop-Location

@@ -46,7 +46,7 @@ jobs:
             artifacts/install.ps1
             artifacts/SHA256SUMS.txt
             artifacts/THIRD-PARTY-NOTICES.txt
-            artifacts/Omveer-07.Watch2Gether.installer.yaml
+            artifacts/winget/manifests/**/*.yaml
 
   draft:
     needs: package

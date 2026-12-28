@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+PackageIdentifier: Omveer.Watch2Gether
+PackageVersion: '0.2.0'
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+  - RelativeFilePath: Watch2Gether\Watch2Gether.exe
+    PortableCommandAlias: watch2gether
+  - RelativeFilePath: Watch2Gether\Watch2Gether.Server.exe
+    PortableCommandAlias: watch2gether-server
+Commands:
+- watch2gether
+- watch2gether-server
+Dependencies:
+  PackageDependencies:
+  - PackageIdentifier: shinchiro.mpv
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/Omveer-07/Watch2gether/releases/download/v0.2.0/Watch2Gether-win-x64.zip
+    InstallerSha256: D813DD744B01805F18A18C1ADEA90299FC2769423E2B08E460FF772833411B1A
+ManifestType: installer
+ManifestVersion: 1.28.0

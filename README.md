@@ -81,7 +81,7 @@ to use these controls while watching the position, duration and volume.
 | --- | --- |
 | Space | Pause or resume |
 | Left / Right | Seek backward or forward 10 seconds |
-| Up / Down | Raise or lower volume by 5, within 0–100, in either window |
+| Up / Down | Raise or lower volume by 5, within 0Ã¢â‚¬â€œ100, in either window |
 | Q | Stop and return to the main menu |
 
 The menu also returns when playback ends or you close the video window.
@@ -154,15 +154,23 @@ the draft option also creates an unpublished GitHub Release with tag
 `v1.0.0`, the ZIP, its checksum, install.ps1, THIRD-PARTY-NOTICES.txt
 and SHA256SUMS.txt. Confirm the tag matches the build, verify the hashes
 and check that the ZIP excludes external player binaries before publishing.
-Until the
-first public stable release, the one-command GitHub install cannot work.
 
-The generated `artifacts/Omveer-07.Watch2Gether.installer.yaml` contains the
-versioned URL, nested executable aliases and exact archive hash. For a future
-WinGet submission, confirm the identifier and project license, add version
-and default-locale manifests, validate with `winget validate --manifest <folder>`
-and test a clean installation against the published asset. No WinGet package
-is submitted by this workflow.
+
+### WinGet submission
+
+The proposed command is `winget install Omveer.Watch2Gether`. It becomes
+available after Microsoft accepts and indexes the package. Until then use
+the PowerShell installer above. Choose one installation method to avoid
+duplicate commands on PATH.
+
+WinGet uses its portable links directory for `watch2gether` and
+`watch2gether-server` and resolves `shinchiro.mpv` as a package dependency.
+It extracts the ZIP directly without executing install.ps1.
+
+The packager generates three manifests under
+`artifacts/winget/manifests/o/Omveer/Watch2Gether/<version>`.
+Use the published ZIP when regenerating a released version, since rebuilds
+can change the SHA-256. See [submission notes](winget/SUBMISSION.md).
 
 ## Try rooms on localhost
 

@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+PackageIdentifier: Omveer.Watch2Gether
+PackageVersion: '0.2.0'
+PackageLocale: en-US
+Publisher: Omveer
+PublisherUrl: https://github.com/Omveer-07
+PublisherSupportUrl: https://github.com/Omveer-07/Watch2gether/issues
+PackageName: Watch2Gether
+PackageUrl: https://github.com/Omveer-07/Watch2gether
+License: Unknown
+ShortDescription: Play local movies or watch together with synchronized playback on a trusted LAN.
+Moniker: watch2gether
+Tags:
+- media-player
+- mpv
+- video
+- watch-party
+ReleaseNotesUrl: https://github.com/Omveer-07/Watch2gether/releases/tag/v0.2.0
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0
