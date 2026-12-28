@@ -7,7 +7,7 @@ using System.Security.Cryptography;
 using Watch2Gether.Client.Models;
 using Watch2Gether.Client.Services;
 
-namespace Watch2Gether.Client.Peer;
+namespace Watch2Gether.Client.Networking.Peer;
 
 // Native players do not all support certificate pinning or custom headers.
 // A per-playback loopback URL exposes only the selected stream to the player.

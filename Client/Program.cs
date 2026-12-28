@@ -1,6 +1,6 @@
 using Spectre.Console;
 using Microsoft.AspNetCore.SignalR.Client;
-using Watch2Gether.Client.Peer;
+using Watch2Gether.Client.Networking.Peer;
 using Watch2Gether.Client.Networking;
 using Watch2Gether.Client.Services;
 using Watch2Gether.Client.UI;
@@ -63,8 +63,7 @@ while (true)
 {
     AnsiConsole.Clear();
     ShowBanner();
-    if (direct) AnsiConsole.WriteLine("Rooms: direct P2P (encrypted)");
-    else if (ServerConnection.Configure())
+    if (!direct && ServerConnection.Configure())
         AnsiConsole.WriteLine($"Rooms: {ServerConnection.BaseUrl}");
 
     var choice = ShowMainMenu();

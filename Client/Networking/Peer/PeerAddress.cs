@@ -1,11 +1,10 @@
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.AspNetCore.Http.Connections;
 using System.Net;
-using System.Net.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
-namespace Watch2Gether.Client.Peer;
+namespace Watch2Gether.Client.Networking.Peer;
 
 // The invitation authenticates one ephemeral certificate, not the OS trust store.
 internal sealed record PeerAddress(IPEndPoint Endpoint, string Pin)

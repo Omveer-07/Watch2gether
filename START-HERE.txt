@@ -1,7 +1,8 @@
 Open Watch2Gether.exe on each Windows x64 PC. No separate server is needed.
-Host Room > Private LAN or Internet. Press C to copy an available Internet invitation.
-Send the LAN-only code or full Internet
-invitation privately. Friends choose Join Room. Press Y to approve, M to
-select a movie from Downloads, P to play and L to leave.
+Choose Host Room, then Private LAN or Internet.
+K copies the LAN code. A copies the full LAN invitation.
+C copies the Internet invitation when available. V shows or hides invitations.
+Share privately. Friends choose Join Room. Verify guests before pressing Y.
+Press M to select a movie from Downloads, P to play and L to leave.
 Try H.264 MP4 for Windows playback. mpv is optional.
 Read README.md for network limits, installation and troubleshooting.

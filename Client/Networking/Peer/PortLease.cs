@@ -3,7 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using Watch2Gether.Shared;
 
-namespace Watch2Gether.Client.Peer;
+namespace Watch2Gether.Client.Networking.Peer;
 
 // RFC 6887 PCP and RFC 6886 NAT-PMP TCP mapping. Only the explicit internet hosting option contacts
 // the local gateway. A short lease expires even if the app is terminated.

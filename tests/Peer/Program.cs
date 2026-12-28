@@ -3,8 +3,9 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.SignalR.Client;
-using Watch2Gether.Client.Peer;
+using Watch2Gether.Client.Networking.Peer;
 using Watch2Gether.Client.Services;
+using Watch2Gether.Client.UI;
 using Watch2Gether.Client.Models;
 using Watch2Gether.Client.Networking;
 using Watch2Gether.Shared;
@@ -40,6 +41,20 @@ Check(PeerAddress.Parse(ipv6.Invite(room).Insert(50, "\r\n"), out _, out var par
 first.Addresses.Add(first.Local);
 first.Addresses.Add(ipv6);
 Check(first.RemoteAddresses.Single() == ipv6, "never advertise loopback for remote guests");
+string? copied = null;
+var panel = new HostInvitations(first, text => { copied = text; return true; });
+string Screen() => string.Join("\n", panel.Lines(room));
+Check(Screen().Contains("LAN Code") && Screen().Contains("Internet Invitation") &&
+    !Screen().Contains("W2G1|") && !Screen().Contains(first.Local.Pin), "invitations hidden by default");
+Check(panel.Handle(ConsoleKey.K, room, out _) && copied == room, "copy LAN code");
+Check(panel.Handle(ConsoleKey.A, room, out _) && copied == first.Local.Invite(room), "copy LAN invitation");
+Check(panel.Handle(ConsoleKey.C, room, out _) && copied == ipv6.Invite(room), "copy internet invitation");
+Check(panel.Handle(ConsoleKey.V, room, out _) && Screen().Contains(ipv6.Invite(room)) &&
+    Screen().Contains(first.Local.Invite(room)), "show invitations");
+Check(panel.Handle(ConsoleKey.V, room, out _) && !Screen().Contains("W2G1|"), "hide invitations again");
+Check(!panel.Handle(ConsoleKey.L, room, out _), "leave shortcut preserved");
+var offline = new HostInvitations(second, _ => throw new Exception("unexpected clipboard write"));
+Check(offline.Handle(ConsoleKey.C, room2, out var warning) && warning!.Contains("No internet"), "offline copy blocked");
 Check(!PeerAddress.Parse("W2G1|ABCD1234|file:///bad|bad", out _, out _), "invalid invitation rejected");
 await using (var bad = (first.Local with { Pin = second.Local.Pin }).Connect(true))
 {

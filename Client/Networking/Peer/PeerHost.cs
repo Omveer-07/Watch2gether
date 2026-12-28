@@ -16,7 +16,7 @@ using Watch2Gether.Server.Hubs;
 using Watch2Gether.Server.Endpoints;
 using Watch2Gether.Shared;
 
-namespace Watch2Gether.Client.Peer;
+namespace Watch2Gether.Client.Networking.Peer;
 
 internal sealed class PeerHost : IAsyncDisposable
 {
@@ -136,7 +136,7 @@ internal sealed class PeerHost : IAsyncDisposable
                     host.lease = await PortLease.TryOpenAsync(new(gateway, 5351), port);
                 if (host.lease != null) host.Addresses.Add(new(host.lease.External, pin));
                 if (!host.Addresses.Any(a => PortLease.PublicAddress(a.Endpoint.Address)))
-                    host.status = "LAN only. No public endpoint found. Try another host, public IPv6 or manual TCP forwarding. CGNAT may block hosting.";
+                    host.status = "This network may block hosting. Try another host or network.";
             }
             return host;
         }
@@ -147,7 +147,7 @@ internal sealed class PeerHost : IAsyncDisposable
     {
         if (discovery != null) return;
         try { discovery = new Discovery(code, Local); }
-        catch (SocketException) { status += " LAN discovery unavailable. Share the full invitation."; }
+        catch (SocketException) { status += " LAN discovery unavailable. Press A for the invitation."; }
     }
 
     // Only the local UI has access to this method. No remote hub method accepts a file path.

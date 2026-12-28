@@ -1,4 +1,4 @@
-using Watch2Gether.Client.Peer;
+using Watch2Gether.Client.Networking.Peer;
 using Microsoft.AspNetCore.SignalR.Client;
 using Spectre.Console;
 using Watch2Gether.Client.Models;
@@ -16,9 +16,9 @@ static class RoomScreen
         {
             AnsiConsole.Clear();
             if (!direct && !ServerConnection.Configure()) return ServerConnection.InvalidAddress;
-            var name = AnsiConsole.Ask<string>("Display name?").Trim();
+            var name = AnsiConsole.Ask<string>("Enter your name").Trim();
             var code = hosting ? null : AnsiConsole.Ask<string>(
-                direct ? "LAN code or complete W2G1 invitation?" : "Room code?").Trim();
+                direct ? "Enter LAN code or invitation" : "Room code?").Trim();
 
             if (!direct)
                 return await EnterAsync(hosting, pickMovie, name, code, null, null);
@@ -26,11 +26,11 @@ static class RoomScreen
             if (hosting)
             {
                 var scope = AnsiConsole.Prompt(new SelectionPrompt<string>()
-                    .Title("Direct hosting")
-                    .AddChoices("Private LAN", "Internet (try temporary router mapping)", "Back"));
+                    .Title("Host Room")
+                    .AddChoices("Private LAN", "Internet", "Back"));
                 if (scope == "Back") return null;
                 AnsiConsole.WriteLine("Starting an encrypted room...");
-                await using var service = await PeerHost.StartAsync(scope.StartsWith("Internet"));
+                await using var service = await PeerHost.StartAsync(scope == "Internet");
                 return await EnterAsync(true, pickMovie, name, null, service.Local, service);
             }
 
@@ -55,7 +55,7 @@ static class RoomScreen
     private static async Task<string?> EnterAsync(bool hosting, Func<string?> pickMovie,
         string name, string? code, PeerAddress? peer, PeerHost? service)
     {
-        AnsiConsole.WriteLine($"Connecting to {peer?.Origin ?? ServerConnection.BaseUrl}");
+        AnsiConsole.WriteLine(peer == null ? $"Connecting to {ServerConnection.BaseUrl}" : "Connecting...");
         await using var connection = peer?.Connect(!hosting) ?? ServerConnection.Create(reconnect: !hosting);
         bool cloud = peer != null || ServerConnection.Internet;
         var ticket = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
@@ -117,7 +117,7 @@ static class RoomScreen
             Movie? movie = null;
             string? notice = null;
             bool redraw = true;
-            int nextInvite = 0;
+            var invitations = service == null ? null : new HostInvitations(service);
             long openedSession = 0;
             string? shownPrompt = null;
             string? shownStatus = null;
@@ -162,25 +162,8 @@ static class RoomScreen
                 if (prompt != shownPrompt || status != shownStatus) redraw = true;
                 if (roster is not null && (redraw || update is not null || selection is not null))
                 {
-                    Draw(roster, name, movie, notice, peer != null);
-                    if (service != null)
-                    {
-                        service.Announce(roster.Code);
-                        var remote = service.RemoteAddresses.ToArray();
-                        if (remote.Length > 0)
-                        {
-                            AnsiConsole.WriteLine("Internet guests need the FULL invitation. [C] Copy it privately. Check the fingerprint.");
-                            foreach (var endpoint in remote)
-                                AnsiConsole.WriteLine($"Internet: {endpoint.Invite(roster.Code)}");
-                            if (remote.Length > 1) AnsiConsole.WriteLine("Press C again to copy the next address if the first fails.");
-                        }
-                        else if (service.Internet)
-                            AnsiConsole.WriteLine("No Internet invitation available. The short code works only on this LAN.");
-                        foreach (var endpoint in service.Addresses.Where(a => !PortLease.PublicAddress(a.Endpoint.Address)))
-                            AnsiConsole.WriteLine($"LAN: {endpoint.Invite(roster.Code)}");
-                        if (service.Addresses.Count == 0)
-                            AnsiConsole.WriteLine($"Same PC only: {service.Local.Invite(roster.Code)}");
-                    }
+                    service?.Announce(roster.Code);
+                    Draw(roster, name, movie, notice, peer != null, invitations);
                     shownStatus = status;
                     shownPrompt = prompt;
                     if (!string.IsNullOrEmpty(shownStatus)) AnsiConsole.WriteLine(shownStatus);
@@ -198,17 +181,9 @@ static class RoomScreen
 
                 var key = autoStart ? ConsoleKey.P : Console.ReadKey(true).Key;
                 if (inbox != null && await inbox.HandleAsync(key)) continue;
-                if (key == ConsoleKey.C && service != null && roster != null)
+                if (invitations != null && roster != null && invitations.Handle(key, roster.Code, out var message))
                 {
-                    var choices = service.RemoteAddresses.ToArray();
-                    if (choices.Length == 0) notice = "No internet invitation. Use the LAN code on the same network.";
-                    else
-                    {
-                        var selected = choices[nextInvite++ % choices.Length];
-                        notice = CopyInvitation(selected.Invite(roster.Code))
-                            ? $"Copied Internet invitation for {selected.Endpoint}. Send privately."
-                            : "Clipboard busy. Copy the entire W2G1 invitation manually.";
-                    }
+                    notice = message;
                     redraw = true;
                     continue;
                 }
@@ -287,24 +262,15 @@ static class RoomScreen
         }
     }
 
-    private static bool CopyInvitation(string invitation)
-    {
-        bool copied = false;
-        var thread = new Thread(() =>
-        {
-            try { System.Windows.Clipboard.SetText(invitation); copied = true; }
-            catch (System.Runtime.InteropServices.ExternalException) { }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-        return copied;
-    }
-
-    private static void Draw(Roster roster, string name, Movie? movie, string? notice, bool direct)
+    private static void Draw(Roster roster, string name, Movie? movie, string? notice, bool direct, HostInvitations? invitations)
     {
         AnsiConsole.Clear();
-        AnsiConsole.MarkupLineInterpolated($"{(direct ? "LAN-only code" : "Room code")}: [bold cyan]{roster.Code}[/]");
+        if (invitations != null)
+        {
+            foreach (var line in invitations.Lines(roster.Code)) AnsiConsole.WriteLine(line);
+            AnsiConsole.WriteLine();
+        }
+        else AnsiConsole.MarkupLineInterpolated($"{(direct ? "LAN Code" : "Room code")}: [bold cyan]{roster.Code}[/]");
         AnsiConsole.WriteLine($"Host: {roster.Host}");
         AnsiConsole.WriteLine($"Participants ({roster.Members.Length})");
         foreach (var member in roster.Members)

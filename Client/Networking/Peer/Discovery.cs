@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Watch2Gether.Shared;
 
-namespace Watch2Gether.Client.Peer;
+namespace Watch2Gether.Client.Networking.Peer;
 
 // Multiple independent hosts can listen on the same local multicast group.
 // A query contains a fresh challenge, never the room code.
@@ -89,11 +89,8 @@ internal sealed class Discovery : IAsyncDisposable
     private static async Task<PeerAddress?> ProbeAsync(string code, IPAddress ip, CancellationToken token)
     {
         using var udp = new UdpClient(AddressFamily.InterNetwork);
-        if (ip != null)
-        {
-            udp.Client.Bind(new IPEndPoint(ip, 0));
-            udp.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, ip.GetAddressBytes());
-        }
+        udp.Client.Bind(new IPEndPoint(ip, 0));
+        udp.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, ip.GetAddressBytes());
         udp.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastTimeToLive, 1);
         var query = "W2G1?" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
         for (var attempt = 0; attempt < 3; attempt++)
