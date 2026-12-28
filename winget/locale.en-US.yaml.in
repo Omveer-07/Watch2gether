@@ -9,11 +9,11 @@ PackageName: Watch2Gether
 PackageUrl: https://github.com/Omveer-07/Watch2gether
 License: MIT
 LicenseUrl: https://github.com/Omveer-07/Watch2gether/blob/v@VERSION@/LICENSE
-ShortDescription: Play local movies or watch together with synchronized playback on a private LAN or configured internet relay.
+ShortDescription: Play local movies or host synchronized, encrypted peer-to-peer watch rooms on Windows.
 Moniker: watch2gether
 Tags:
 - media-player
-- mpv
+- p2p
 - video
 - watch-party
 ReleaseNotesUrl: https://github.com/Omveer-07/Watch2gether/releases/tag/v@VERSION@

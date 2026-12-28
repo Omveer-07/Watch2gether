@@ -4,9 +4,10 @@ The following components retain their respective copyrights and licenses.
 The enclosed license texts apply to those components. They do not assign
 a license to the Watch2Gether project itself.
 
-Microsoft .NET and ASP.NET Core, including SignalR
+Microsoft .NET, Windows Desktop (WPF) and ASP.NET Core, including SignalR
 Copyright (c) .NET Foundation and Contributors. MIT and component notices.
-See licenses/Microsoft.*-LICENSE.txt and matching THIRD-PARTY-NOTICES files.
+See licenses/Microsoft.*-LICENSE.txt and supplied THIRD-PARTY-NOTICES files.
+https://github.com/dotnet/wpf
 Package versions are listed in licenses/NuGet-packages.txt.
 https://github.com/dotnet/runtime
 https://github.com/dotnet/aspnetcore
@@ -16,5 +17,5 @@ Patrik Svensson, Phil Scott, Nils Andresen and Cedric Luthi.
 See licenses/Spectre-MIT.txt.
 https://github.com/spectreconsole/spectre.console/tree/bbbb5729dde27b58deee44f447a788eea46ee451
 
-mpv is a separate, user-installed application. Watch2Gether controls it
+mpv is an optional, separate, user-installed application. Watch2Gether controls it
 through JSON IPC. No mpv binaries or player runtime files are included.

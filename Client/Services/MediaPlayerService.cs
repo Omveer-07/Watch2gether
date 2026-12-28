@@ -40,14 +40,15 @@ static class MediaPlayerService
     public static async Task<string?> PlayAsync(string moviePath, string? bearer = null,
         CancellationToken cancellation = default, PlaybackSync? sync = null, JoinInbox? inbox = null)
     {
-        if (bearer is null && !File.Exists(moviePath))
+        bool stream = sync != null && moviePath.StartsWith("http://127.0.0.1:", StringComparison.Ordinal);
+        if (!stream && bearer is null && !File.Exists(moviePath))
         {
             return "The selected movie is missing or inaccessible. Browse Downloads again.";
         }
 
         var executable = FindPlayer();
-        if (executable is null)
-            return "Missing mpv. Run winget install --id shinchiro.mpv --exact --source winget and retry.";
+        if (executable is null || Environment.GetEnvironmentVariable("WATCH2GETHER_PLAYER") == "windows")
+            return await WindowsPlayer.PlayAsync(moviePath, sync, inbox, cancellation);
 
         var pipeName = $"watch2gether-{Guid.NewGuid():N}";
         var startInfo = new ProcessStartInfo(executable)
@@ -64,7 +65,7 @@ static class MediaPlayerService
             }
         };
 
-        if (bearer is null)
+        if (bearer is null && !stream)
         {
             startInfo.ArgumentList.Add("--no-idle");
             startInfo.ArgumentList.Add("--");
@@ -146,11 +147,12 @@ static class MediaPlayerService
             player.Exited += OnExit;
             player.EnableRaisingEvents = true;
             await ipc.ConnectAsync(session.Token);
-            if (bearer is not null)
+            if (bearer is not null || (sync != null && moviePath.StartsWith("http://127.0.0.1:")))
             {
                 // Keep credentials out of process arguments and URLs.
-                await ipc.SendAsync(session.Token, "set_property", "http-header-fields",
-                    new[] { $"Authorization: Bearer {bearer}" });
+                if (bearer != null)
+                    await ipc.SendAsync(session.Token, "set_property", "http-header-fields",
+                        new[] { $"Authorization: Bearer {bearer}" });
                 await ipc.SendAsync(session.Token, "loadfile", moviePath);
             }
             await PlaybackControls.RunAsync(ipc, session.Token, sync, inbox);

@@ -5,6 +5,7 @@ param(
     [ValidatePattern('^v?[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version,
     [Parameter(Mandatory,ParameterSetName='Local')][string]$PackagePath,
     [Parameter(ParameterSetName='Release')][Parameter(ParameterSetName='Local')][switch]$Update,
+    [Parameter(ParameterSetName='Release')][Parameter(ParameterSetName='Local')][switch]$InstallMpv,
     [Parameter(Mandatory,ParameterSetName='Remove')][switch]$Uninstall
 )
 
@@ -29,7 +30,7 @@ function Install-ExternalPlayer([string]$Client) {
     }
     $winget = Get-Command winget.exe -CommandType Application -ErrorAction SilentlyContinue
     if ($winget) {
-        $answer = Read-Host 'Playback needs mpv. Install shinchiro.mpv with WinGet (may request elevation)? [y/N]'
+        $answer = Read-Host 'Optional extended codec support. Install shinchiro.mpv with WinGet (may request elevation)? [y/N]'
         if ($answer -match '^(y|yes)$') {
             & $winget.Source install --id shinchiro.mpv --exact --source winget
             if ($LASTEXITCODE -eq 0) {
@@ -45,7 +46,7 @@ function Install-ExternalPlayer([string]$Client) {
     } else {
         Write-Warning 'WinGet is unavailable. Install App Installer or mpv separately.'
     }
-    Write-Warning 'Playback disabled until mpv is available. Retry with winget install --id shinchiro.mpv --exact --source winget'
+    Write-Warning 'Windows playback remains available. Retry with winget install --id shinchiro.mpv --exact --source winget'
 }
 
 function Update-CommandPath([bool]$Remove) {
@@ -174,7 +175,7 @@ try {
                 Get-ChildItem -LiteralPath $config -Force | Copy-Item -Destination "$app\mpv\portable_config" -Recurse -Force
             }
         }
-        Install-ExternalPlayer "$app\Watch2Gether.exe"
+        if ($InstallMpv) { Install-ExternalPlayer "$app\Watch2Gether.exe" }
     }
     if ($installed) { Move-Item -LiteralPath $target -Destination $backup }
     if (!$Uninstall) {

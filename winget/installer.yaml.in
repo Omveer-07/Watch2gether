@@ -11,9 +11,6 @@ NestedInstallerFiles:
 Commands:
 - watch2gether
 - watch2gether-server
-Dependencies:
-  PackageDependencies:
-  - PackageIdentifier: shinchiro.mpv
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/Omveer-07/Watch2gether/releases/download/v@VERSION@/Watch2Gether-win-x64.zip

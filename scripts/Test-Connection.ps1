@@ -1,5 +1,5 @@
 param(
-    [string]$ClientDirectory = "$PSScriptRoot/../Client/bin/Release/net10.0",
+    [string]$ClientDirectory = "$PSScriptRoot/../Client/bin/Release/net10.0-windows",
     [string]$ServerDirectory = "$PSScriptRoot/../Server/bin/Release/net10.0"
 )
 

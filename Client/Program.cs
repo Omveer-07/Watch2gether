@@ -1,4 +1,6 @@
 using Spectre.Console;
+using Microsoft.AspNetCore.SignalR.Client;
+using Watch2Gether.Client.Peer;
 using Watch2Gether.Client.Networking;
 using Watch2Gether.Client.Services;
 using Watch2Gether.Client.UI;
@@ -21,6 +23,26 @@ if (args is ["--version"])
     return;
 }
 
+if (args is ["--check-peer"])
+{
+    try
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        await using var service = await PeerHost.StartAsync(false, localOnly: true);
+        await using var connection = service.Local.Connect(false);
+        await connection.StartAsync(timeout.Token);
+        if (await connection.InvokeAsync<string>("Ping", timeout.Token) != "Pong")
+            throw new IOException("Unexpected peer response.");
+        Console.WriteLine("Direct TLS peer check passed.");
+    }
+    catch (Exception error)
+    {
+        Console.Error.WriteLine(error.Message);
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 if (args is ["--check-server"])
 {
     Environment.ExitCode = await ServerConnection.CheckAsync() ? 0 : 1;
@@ -34,11 +56,13 @@ if (Console.IsInputRedirected || Console.IsOutputRedirected)
     return;
 }
 
+bool direct = string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("WATCH2GETHER_SERVER"));
 while (true)
 {
     AnsiConsole.Clear();
     ShowBanner();
-    if (ServerConnection.Configure())
+    if (direct) AnsiConsole.WriteLine("Rooms: direct P2P (encrypted)");
+    else if (ServerConnection.Configure())
         AnsiConsole.WriteLine($"Rooms: {ServerConnection.BaseUrl}");
 
     var choice = ShowMainMenu();
@@ -49,7 +73,7 @@ while (true)
             break;
         case "Host Room":
         case "Join Room":
-            var result = await RoomScreen.RunAsync(choice == "Host Room", PickMovie);
+            var result = await RoomScreen.RunAsync(choice == "Host Room", PickMovie, direct);
             if (result is not null)
                 ShowMessage(result);
             break;
@@ -58,6 +82,11 @@ while (true)
             break;
         case "Test Server Connection":
             AnsiConsole.Clear();
+            if (direct)
+            {
+                ShowMessage("Direct mode starts the server when you host. Join using a LAN code or a full invitation.");
+                break;
+            }
             var passed = await ServerConnection.CheckAsync();
             ShowMessage(passed ? "Server check passed." : "Check the server address, network and firewall.");
             break;
@@ -67,13 +96,17 @@ while (true)
     }
 }
 
-static void ChooseMode()
+void ChooseMode()
 {
     var mode = AnsiConsole.Prompt(new SelectionPrompt<string>().Title("Room connection")
-        .AddChoices("Local / LAN host", "LAN guest", "Internet", "Back"));
+        .AddChoices("Direct P2P", "Local / LAN host", "LAN guest", "Optional cloud relay", "Back"));
     var previous = ServerConnection.Override;
     switch (mode)
     {
+        case "Direct P2P":
+            direct = true;
+            ServerConnection.Override = null;
+            return;
         case "Local / LAN host":
             ServerConnection.Override = "http://127.0.0.1:5178";
             break;
@@ -81,7 +114,7 @@ static void ChooseMode()
             var address = AnsiConsole.Ask<string>("Private server address including port?");
             ServerConnection.Override = address.StartsWith("http://") ? address : "http://" + address;
             break;
-        case "Internet":
+        case "Optional cloud relay":
             var cloud = ServerConnection.CloudUrl();
             if (cloud == null)
             {
@@ -97,6 +130,7 @@ static void ChooseMode()
         ServerConnection.Override = previous;
         ShowMessage(ServerConnection.InvalidAddress);
     }
+    else direct = false;
 }
 
 static void ShowBanner()

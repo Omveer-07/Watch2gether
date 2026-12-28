@@ -1,7 +1,7 @@
 param(
     [string]$CloudUrl = $env:WATCH2GETHER_CLOUD_URL,
     [string]$OutputDirectory = 'artifacts',
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '1.0.0'
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '0.4.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,16 +48,20 @@ try {
 
     $assets = Get-Content Client/obj/project.assets.json -Raw | ConvertFrom-Json
     $packages = $assets.packageFolders.PSObject.Properties.Name | Select-Object -First 1
-    $runtime = $assets.project.frameworks.'net10.0'.downloadDependencies
+    $runtime = $assets.project.frameworks.'net10.0-windows'.downloadDependencies
     foreach ($dependency in $runtime) {
-        if ($dependency.name -notin 'Microsoft.NETCore.App.Runtime.win-x64','Microsoft.AspNetCore.App.Runtime.win-x64') { continue }
+        if ($dependency.name -notin 'Microsoft.NETCore.App.Runtime.win-x64','Microsoft.AspNetCore.App.Runtime.win-x64','Microsoft.WindowsDesktop.App.Runtime.win-x64') { continue }
         $runtimeVersion = $dependency.version.Split(',')[0].TrimStart('[')
         $id = $dependency.name
+        if ($id -eq 'Microsoft.WindowsDesktop.App.Runtime.win-x64') {
+            Copy-Item -LiteralPath "$packages/$id/$runtimeVersion/LICENSE" -Destination "$licenses/$id-$runtimeVersion-LICENSE.txt"
+            continue
+        }
         foreach ($name in 'LICENSE.txt','THIRD-PARTY-NOTICES.txt') {
             Copy-Item -LiteralPath "$packages/$id/$runtimeVersion/$name" -Destination "$licenses/$id-$runtimeVersion-$name"
         }
     }
-    if (@(Get-ChildItem "$licenses/Microsoft*.txt").Count -ne 4) { throw 'Missing runtime notices.' }
+    if (@(Get-ChildItem "$licenses/Microsoft*.txt").Count -ne 5) { throw 'Missing runtime notices.' }
     $assets.libraries.PSObject.Properties.Name | Where-Object { $_ -notmatch 'ILLink' } |
         Sort-Object | Set-Content "$licenses/NuGet-packages.txt" -Encoding UTF8
     Copy-Item -LiteralPath README.md,START-HERE.txt,THIRD-PARTY-NOTICES.txt,LICENSE,install.ps1,INTERNET.md,LAN-TEST.md -Destination $stage

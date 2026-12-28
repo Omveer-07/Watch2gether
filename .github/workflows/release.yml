@@ -34,6 +34,7 @@ jobs:
       - run: dotnet build Watch2Gether.slnx -c Release
       - run: ./scripts/Test-Connection.ps1
       - run: ./scripts/Test-Relay.ps1
+      - run: dotnet run --project tests/Peer -c Release
       - name: Package client, server and licenses
         env:
           RELEASE_VERSION: ${{ inputs.version }}

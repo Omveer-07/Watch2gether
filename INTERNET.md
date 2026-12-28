@@ -1,4 +1,6 @@
-# Internet rooms | 0.3.0 candidate
+# Optional relay rooms
+
+Direct hosting needs none of the configuration below.
 
 ## Availability and participant controls
 
@@ -6,11 +8,8 @@ No public Watch2Gether relay has been provisioned. The software works with a
 trusted operator's configured relay. Do not share copyrighted media without
 authorization. The operator can see the stream and room membership.
 
-1. Install the Windows package with the relay origin included. The normal
-   PowerShell installer offers to install mpv when missing. The ZIP alone
-   requires a working external mpv. No VPN, port forwarding or separate
-   guest server is required. Check with `watch2gether --find-mpv`.
-2. On both machines choose **Settings ? Internet**. Check the displayed
+1. Configure the trusted relay origin on both PCs using WATCH2GETHER_CLOUD_URL.
+2. Choose **Settings > Optional cloud relay**. Check the displayed
    HTTPS origin before entering any secret. The mode applies to this process.
 3. **Host Room** asks for your display name and the operator's host key.
    Alternatively set WATCH2GETHER_HOST_KEY only in the host process.

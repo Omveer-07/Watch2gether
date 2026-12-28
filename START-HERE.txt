@@ -1,62 +1,6 @@
-Watch2Gether | Portable Windows x64
-==================================
-
-Use a fully updated 64-bit Windows 10 or 11 PC with graphics and audio drivers.
-Choose Extract All and keep the entire Watch2Gether folder together. Do not
-run the program from inside the ZIP. The .NET runtime is included.
-For playback install mpv separately or accept the installer prompt.
-Manual command: winget install --id shinchiro.mpv --exact --source winget
-Run Watch2Gether.exe --find-mpv to check detection.
-
-Optional command-line installation
-----------------------------------
-Keep the original ZIP and its .sha256 file in the same folder. See README.md
-for the single-command GitHub installer and offline installation steps.
-The installer adds watch2gether to your user PATH for PowerShell and CMD.
-
-Local playback
---------------
-1. Put a supported movie in Downloads or one of its subfolders.
-2. Open Watch2Gether.exe and select Browse Local Movies with the arrow keys.
-3. Press Enter to play. Focus the terminal for controls.
-   Space pauses or resumes, Left/Right seek 10 seconds, Up/Down change
-   volume and Q stops. The separate video window is expected.
-
-Internet rooms (requires a configured relay)
---------------------------------------------
-Choose Settings, Internet. Host Room requires a private server host key.
-Join Room needs only a display name and the eight-character code. The host
-presses Y to approve or N to decline. See INTERNET.md for details.
-No internet service is included with the unconfigured test build.
-
-Rooms on the same PC
---------------------
-1. Open Watch2Gether.Server.exe on the host PC and leave it running.
-2. Open Watch2Gether.exe and select Host Room. Enter your name.
-3. Press M to choose a movie you are authorized to share.
-4. Open Watch2Gether.exe again. Select Join Room and enter a different
-   name and the room code. On the host, press P to start playback.
-5. Press Q to stop, L to leave, and Ctrl+C in the server to shut it down.
-
-Two PCs on a trusted private LAN
--------------------------------
-Extract this ZIP on both PCs. Use PowerShell in the extracted folder.
-On the host, start the server with these commands:
-
-    $env:WATCH2GETHER_LAN = 'auto'
-    .\Watch2Gether.Server.exe
-
-Open Watch2Gether.exe on that PC normally. On the guest PC replace the
-example address with the Guest address printed by the server:
-
-    $env:WATCH2GETHER_SERVER = 'http://192.168.1.9:5178'
-    .\Watch2Gether.exe --check-server
-    .\Watch2Gether.exe
-
-See README.md for firewall instructions. HTTP is unencrypted. Use a
-trusted private network only. Do not open router ports or expose the
-server to the internet.
-
-The server works without mpv. To remove the app, close both programs and delete the
-extracted folder. Windows and .NET may retain temporary runtime files.
-See THIRD-PARTY-NOTICES.txt and licenses for bundled software details.
+Open Watch2Gether.exe on each Windows x64 PC. No separate server is needed.
+Host Room > Private LAN or Internet. Send the LAN code or full Internet
+invitation privately. Friends choose Join Room. Press Y to approve, M to
+select a movie from Downloads, P to play and L to leave.
+Try H.264 MP4 for Windows playback. mpv is optional.
+Read README.md for network limits, installation and troubleshooting.

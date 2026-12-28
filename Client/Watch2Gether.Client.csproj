@@ -1,8 +1,10 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
     <AssemblyName>Watch2Gether</AssemblyName>
     <RootNamespace>Watch2Gether.Client</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -10,6 +12,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="PeerTests" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../Server/Services/*.cs;../Server/Endpoints/*.cs;../Server/Hubs/*.cs" />
     <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.16" />
     <PackageReference Include="Spectre.Console" Version="0.57.2" />

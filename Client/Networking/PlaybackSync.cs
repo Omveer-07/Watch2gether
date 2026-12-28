@@ -20,6 +20,19 @@ sealed class PlaybackSync(HubConnection connection, string route, bool hosting)
             Volatile.Write(ref latest, state with { Timestamp = DateTimeOffset.UtcNow });
     }
 
+    public PlaybackState? GuestState => hosting ? null : Volatile.Read(ref latest);
+
+    public async Task UpdateHostAsync(double position, bool paused, bool buffering, CancellationToken token)
+    {
+        var state = latest;
+        var now = DateTimeOffset.UtcNow;
+        if (state is not null && state.Session != 0 && paused == state.Paused &&
+            buffering == state.Buffering && (now - state.Timestamp).TotalSeconds < 2 &&
+            Math.Abs(position - state.PositionAt(now)) < 0.4)
+            return;
+        await PublishAsync(Math.Max(0, position), paused, buffering, true, token);
+    }
+
     public async Task UpdateAsync(MpvIpc ipc, double position, bool paused, bool buffering,
         CancellationToken token)
     {
@@ -27,13 +40,7 @@ sealed class PlaybackSync(HubConnection connection, string route, bool hosting)
         var state = Volatile.Read(ref latest);
         if (hosting)
         {
-            // Send transitions immediately and refresh the server clock every two seconds.
-            if (state is not null && state.Session != 0 && paused == state.Paused &&
-                buffering == state.Buffering && (now - state.Timestamp).TotalSeconds < 2 &&
-                Math.Abs(position - state.PositionAt(now)) < 0.4)
-                return;
-
-            await PublishAsync(Math.Max(0, position), paused, buffering, true, token);
+            await UpdateHostAsync(position, paused, buffering, token);
             return;
         }
 

@@ -1,3 +1,4 @@
+using Watch2Gether.Client.Peer;
 using Microsoft.AspNetCore.SignalR.Client;
 using Spectre.Console;
 using Watch2Gether.Client.Models;
@@ -9,23 +10,60 @@ namespace Watch2Gether.Client.UI;
 
 static class RoomScreen
 {
-    public static async Task<string?> RunAsync(bool hosting, Func<string?> pickMovie)
+    public static async Task<string?> RunAsync(bool hosting, Func<string?> pickMovie, bool direct)
     {
-        AnsiConsole.Clear();
-        if (!ServerConnection.Configure())
-            return ServerConnection.InvalidAddress;
-        AnsiConsole.WriteLine($"Server: {ServerConnection.BaseUrl}");
-        var name = AnsiConsole.Ask<string>("Display name?").Trim();
-        var code = hosting ? null : AnsiConsole.Ask<string>("Room code?");
-        await using var connection = ServerConnection.Create(reconnect: !hosting);
+        try
+        {
+            AnsiConsole.Clear();
+            if (!direct && !ServerConnection.Configure()) return ServerConnection.InvalidAddress;
+            var name = AnsiConsole.Ask<string>("Display name?").Trim();
+            var code = hosting ? null : AnsiConsole.Ask<string>(
+                direct ? "LAN code or complete W2G1 invitation?" : "Room code?").Trim();
 
-        bool cloud = ServerConnection.Internet;
+            if (!direct)
+                return await EnterAsync(hosting, pickMovie, name, code, null, null);
+
+            if (hosting)
+            {
+                var scope = AnsiConsole.Prompt(new SelectionPrompt<string>()
+                    .Title("Direct hosting")
+                    .AddChoices("Private LAN", "Internet (try temporary router mapping)", "Back"));
+                if (scope == "Back") return null;
+                AnsiConsole.WriteLine("Starting an encrypted room...");
+                await using var service = await PeerHost.StartAsync(scope.StartsWith("Internet"));
+                return await EnterAsync(true, pickMovie, name, null, service.Local, service);
+            }
+
+            PeerAddress? peer;
+            if (PeerAddress.ValidCode(code!.ToUpperInvariant()))
+            {
+                code = code.ToUpperInvariant();
+                peer = await Discovery.FindAsync(code);
+                if (peer == null)
+                    return "Room not found on this LAN. Ask the host for a full invitation. Check multicast and firewall settings.";
+            }
+            else if (!PeerAddress.Parse(code, out code, out peer))
+                return "Invalid invitation. Paste the full W2G1 string or an eight-character LAN code.";
+            return await EnterAsync(false, pickMovie, name, code, peer, null);
+        }
+        catch (Exception ex)
+        {
+            return $"Cannot open room. {ex.Message}";
+        }
+    }
+
+    private static async Task<string?> EnterAsync(bool hosting, Func<string?> pickMovie,
+        string name, string? code, PeerAddress? peer, PeerHost? service)
+    {
+        AnsiConsole.WriteLine($"Connecting to {peer?.Origin ?? ServerConnection.BaseUrl}");
+        await using var connection = peer?.Connect(!hosting) ?? ServerConnection.Create(reconnect: !hosting);
+        bool cloud = peer != null || ServerConnection.Internet;
         var ticket = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
         var inbox = hosting && cloud ? new JoinInbox(connection) : null;
         await using var uploader = new HostMediaConnection();
         string? hostKey = null;
         if (cloud && hosting)
-            hostKey = Environment.GetEnvironmentVariable("WATCH2GETHER_HOST_KEY")
+            hostKey = service?.HostKey ?? Environment.GetEnvironmentVariable("WATCH2GETHER_HOST_KEY")
                 ?? AnsiConsole.Prompt(new TextPrompt<string>("Relay host key?").Secret());
 
         Task<string?> JoinAsync(CancellationToken token) => cloud
@@ -119,13 +157,26 @@ static class RoomScreen
                     notice = null;
                 }
                 var prompt = inbox?.Prompt;
-                if (prompt != shownPrompt || uploader.Status != shownStatus) redraw = true;
+                var status = service?.Status ?? uploader.Status;
+                if (prompt != shownPrompt || status != shownStatus) redraw = true;
                 if (roster is not null && (redraw || update is not null || selection is not null))
                 {
                     Draw(roster, name, movie, notice);
-                    shownStatus = uploader.Status;
+                    if (service != null)
+                    {
+                        service.Announce(roster.Code);
+                        AnsiConsole.WriteLine("Share one complete invitation privately. Check the host fingerprint with your guest.");
+                        foreach (var endpoint in service.Addresses)
+                        {
+                            var label = PortLease.PublicAddress(endpoint.Endpoint.Address) ? "Internet" : "LAN";
+                            AnsiConsole.WriteLine($"{label}: {endpoint.Invite(roster.Code)}");
+                        }
+                        if (service.Addresses.Count == 0)
+                            AnsiConsole.WriteLine($"Same PC only: {service.Local.Invite(roster.Code)}");
+                    }
+                    shownStatus = status;
                     shownPrompt = prompt;
-                    if (shownStatus != null) AnsiConsole.WriteLine(shownStatus);
+                    if (!string.IsNullOrEmpty(shownStatus)) AnsiConsole.WriteLine(shownStatus);
                     if (shownPrompt != null) AnsiConsole.WriteLine(shownPrompt);
                     redraw = false;
                 }
@@ -155,7 +206,11 @@ static class RoomScreen
                         using var selectionTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
                         if (cloud)
                         {
-                            try { await uploader.SelectAsync(connection, path, selectionTimeout.Token); }
+                            try
+                            {
+                                if (service != null) await service.SelectAsync(roster!.Code, path);
+                                else await uploader.SelectAsync(connection, path, selectionTimeout.Token);
+                            }
                             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.AspNetCore.SignalR.HubException)
                             {
                                 notice = $"Cannot share movie. {ex.Message}";
@@ -179,11 +234,14 @@ static class RoomScreen
                     }
                     openedSession = session;
                     using var stop = new CancellationTokenSource();
-                    // The internet host plays directly from disk to avoid a redundant round trip.
-                    bool localHost = cloud && hosting;
-                    var playback = MediaPlayerService.PlayAsync(
-                        localHost ? uploader.LocalPath! : ServerConnection.BaseUrl + movie.Route,
-                        localHost ? null : movie.Token, stop.Token, movie.Sync, inbox);
+                    // Guests use a loopback URL so neither player needs remote credentials.
+                    await using var bridge = !hosting || !cloud
+                        ? await PlayerBridge.StartAsync(ServerConnection.BaseUrl, peer, movie, stop.Token)
+                        : null;
+                    var source = bridge?.Url ?? (cloud ? service?.MoviePath ?? uploader.LocalPath!
+                        : ServerConnection.BaseUrl + movie.Route);
+                    var playback = MediaPlayerService.PlayAsync(source, null,
+                        stop.Token, movie.Sync, inbox);
                     while (!playback.IsCompleted && !ended.Task.IsCompleted && Volatile.Read(ref incoming) is null
                         && Volatile.Read(ref reconnecting) == 0 && (hosting || movie.Sync.Session == session))
                         await Task.Delay(100);
@@ -199,11 +257,12 @@ static class RoomScreen
         }
         catch (OperationCanceledException)
         {
-            return "Room request timed out.";
+            return peer == null ? "Room request timed out." : "Peer timed out. Check the invitation, firewall and NAT. CGNAT can block direct connections.";
         }
         catch (Exception error)
         {
-            return $"Room connection failed. {error.Message}";
+            return peer == null ? $"Room connection failed. {error.Message}" :
+                $"Direct connection failed. {error.Message} Check the invitation and host firewall. Some networks require a different host or network.";
         }
     }
 

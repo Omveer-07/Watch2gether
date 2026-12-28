@@ -80,6 +80,8 @@ try {
     if (Get-ChildItem -LiteralPath $target -File -Recurse | Where-Object { $_.Name -match '^(mpv.*\.exe|vulkan.*\.dll)$' }) {
         throw 'Unexpected player files in release.'
     }
+    watch2gether --check-peer
+    if ($LASTEXITCODE) { throw 'Packaged direct peer startup failed.' }
     $playerPath = watch2gether --find-mpv
     if ($playerPath) {
         & $playerPath --no-config --no-terminal --vo=null --ao=null --frames=1 av://lavfi:testsrc=size=160x90:duration=1

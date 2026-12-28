@@ -21,6 +21,7 @@ jobs:
       - run: dotnet build Watch2Gether.slnx -c Release
       - run: ./scripts/Test-Connection.ps1
       - run: ./scripts/Test-Relay.ps1
+      - run: dotnet run --project tests/Peer -c Release
       - run: dotnet publish Client/Watch2Gether.Client.csproj -c Release -r win-x64 -p:PublishProfile=Windows
       - run: dotnet publish Server/Watch2Gether.Server.csproj -c Release -r win-x64 -p:PublishProfile=Windows
       - run: ./scripts/Test-Connection.ps1 -ClientDirectory ./artifacts/win-x64 -ServerDirectory ./artifacts/server-win-x64
