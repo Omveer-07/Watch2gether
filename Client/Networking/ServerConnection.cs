@@ -28,9 +28,11 @@ static class ServerConnection
         var builder = new HubConnectionBuilder().WithUrl(HubUrl)
             .WithKeepAliveInterval(TimeSpan.FromSeconds(5))
             .WithServerTimeout(TimeSpan.FromSeconds(20));
+        // Retry at roughly 0, 2, 7, 17, 27 and 37 seconds within the room recovery window.
         if (reconnect)
             builder.WithAutomaticReconnect([TimeSpan.Zero, TimeSpan.FromSeconds(2),
-                TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10)]);
+                TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10),
+                TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10)]);
         return builder.Build();
     }
 

@@ -245,6 +245,8 @@ The check sends no movie paths, playback state or media.
 
 ## Test on two Windows PCs over a trusted LAN
 
+See [LAN verification and portable test commands](LAN-TEST.md) for the local results and the remaining physical checks.
+
 Use the same private Wi-Fi or Ethernet subnet. Do not use public Wi-Fi,
 forward router ports or expose this server to the internet. HTTP is
 unencrypted, including room codes, bearer credentials and media. Keep the
@@ -323,7 +325,7 @@ For the published client use `.\Watch2Gether.exe --check-server` and
 If TCP fails, check the selected adapter, firewall profile, current DHCP
 address and router client isolation. Guest Wi-Fi often separates devices.
 The connection check times out after 10 seconds. SignalR uses a 20-second
-silence timeout. A guest retries after 0, 2, 5 and 10 seconds, then requests
+silence timeout. The source client retries with delays of 0, 2, 5, 10, 10 and 10 seconds, then requests
 fresh room membership and media credentials. Recovery is bounded to 45
 seconds. Initial failures require a manual retry. A disconnected host closes
 the room and a server restart clears all rooms.
