@@ -1,0 +1,41 @@
+name: watch2gether
+services:
+  relay:
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+    environment:
+      WATCH2GETHER_CLOUD: "true"
+      WATCH2GETHER_PROXY: "true"
+      WATCH2GETHER_PORT: "5178"
+      WATCH2GETHER_HOST_KEY: ${WATCH2GETHER_HOST_KEY:?Set the private host key}
+      WATCH2GETHER_MAX_ROOMS: ${WATCH2GETHER_MAX_ROOMS:-10}
+      WATCH2GETHER_ROOM_MINUTES: ${WATCH2GETHER_ROOM_MINUTES:-240}
+      WATCH2GETHER_MBPS: ${WATCH2GETHER_MBPS:-40}
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    # Caddy shares this network namespace. Kestrel only binds 127.0.0.1.
+    ports:
+      - "80:80"
+      - "443:443"
+  caddy:
+    image: caddy:2.11.9-alpine
+    network_mode: service:relay
+    depends_on:
+      relay:
+        condition: service_started
+        restart: true
+    environment:
+      W2G_DOMAIN: ${W2G_DOMAIN:?Set a public DNS name}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls:/data
+      - config:/config
+    restart: unless-stopped
+volumes:
+  tls:
+  config:

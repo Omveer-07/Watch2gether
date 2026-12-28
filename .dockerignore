@@ -1,0 +1,11 @@
+**
+!Server/
+!Server/**/*.cs
+!Server/*.csproj
+!Shared/
+!Shared/*.cs
+!LICENSE
+!THIRD-PARTY-NOTICES.txt
+**/obj/
+**/bin/
+**/.env

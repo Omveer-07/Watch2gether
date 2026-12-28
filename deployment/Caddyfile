@@ -1,0 +1,14 @@
+{
+	admin off
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$W2G_DOMAIN} {
+	header {
+		Strict-Transport-Security "max-age=86400"
+		X-Content-Type-Options "nosniff"
+	}
+	reverse_proxy 127.0.0.1:5178
+}

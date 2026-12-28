@@ -8,7 +8,7 @@ try {
     if ($Playback) {
         $mpv = (Get-Command mpv.exe -CommandType Application).Source
         $sample = Join-Path $env:TEMP ("w2g-" + [guid]::NewGuid() + ".mkv")
-        & $mpv --no-config --no-terminal "--o=$sample" --ovc=mpeg4 --of=matroska 'av://lavfi:testsrc=size=160x90:rate=20:duration=60'
+        & $mpv --no-config --no-terminal "--o=$sample" --ovc=mpeg4 --of=matroska 'av://lavfi:testsrc=size=160x90:rate=20:duration=60' | Out-Null
         if ($LASTEXITCODE -or !(Test-Path $sample)) { throw 'Cannot create sample with this mpv build.' }
         $parameters += $sample, $mpv
     }

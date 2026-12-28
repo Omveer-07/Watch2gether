@@ -73,6 +73,7 @@ HubConnection Connect() => new HubConnectionBuilder().WithUrl(url + "/watch", op
     options.WebSocketConfiguration = Configure;
 }).Build();
 
+using var proxy = StartProxy();
 using var process = Process.Start(start)!;
 try
 {
@@ -80,7 +81,7 @@ try
     for (int i = 0; ; i++)
     {
         try { await http.GetStringAsync("/", ct); break; }
-        catch (HttpRequestException) when (i < 40 && !process.HasExited) { await Task.Delay(200, ct); }
+        catch (HttpRequestException) when (i < 40 && !process.HasExited && proxy?.HasExited != true) { await Task.Delay(200, ct); }
     }
     using var origin = new HttpRequestMessage(HttpMethod.Get, "/");
     origin.Headers.Add("Origin", "https://example.org");
@@ -237,5 +238,31 @@ try
 finally
 {
     if (!process.HasExited) { process.Kill(); await process.WaitForExitAsync(); }
+    if (proxy != null && !proxy.HasExited) { proxy.Kill(); await proxy.WaitForExitAsync(); }
     temp.Delete(true);
+}
+
+Process? StartProxy()
+{
+    var binary = Environment.GetEnvironmentVariable("W2G_TEST_CADDY");
+    if (string.IsNullOrEmpty(binary)) return null;
+    using var local = new TcpListener(IPAddress.Loopback, 0);
+    local.Start();
+    var upstream = ((IPEndPoint)local.LocalEndpoint).Port;
+    start.Environment["WATCH2GETHER_PROXY"] = "true";
+    start.Environment["WATCH2GETHER_PORT"] = upstream.ToString();
+    File.WriteAllText(Path.Combine(temp.FullName, "tls.key"), rsa.ExportPkcs8PrivateKeyPem());
+    var config = File.ReadAllText("deployment/Caddyfile")
+        .Replace("admin off", "admin off\n    auto_https off")
+        .Replace("{$W2G_DOMAIN} {", $"https://127.0.0.1:{port} {{\n    bind 127.0.0.1\n    tls tls.pem tls.key")
+        .Replace("127.0.0.1:5178", $"127.0.0.1:{upstream}");
+    File.WriteAllText(Path.Combine(temp.FullName, "Caddyfile"), config);
+    var info = new ProcessStartInfo(Path.GetFullPath(binary))
+    {
+        UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = temp.FullName,
+        ArgumentList = { "run", "--config", "Caddyfile" }
+    };
+    info.Environment["APPDATA"] = temp.FullName;
+    info.Environment["XDG_DATA_HOME"] = temp.FullName;
+    return Process.Start(info);
 }

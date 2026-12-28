@@ -1,0 +1,19 @@
+[Unit]
+Description=Watch2Gether private relay
+After=network-online.target
+
+[Service]
+WorkingDirectory=/opt/watch2gether
+EnvironmentFile=/etc/watch2gether/relay.env
+ExecStart=/usr/bin/dotnet /opt/watch2gether/Watch2Gether.Server.dll
+DynamicUser=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+Restart=on-failure
+RestartSec=5
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target
