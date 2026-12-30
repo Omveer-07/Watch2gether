@@ -16,15 +16,16 @@ public sealed partial class RoomManager(IHubContext<WatchRoomHub> hub, InternetS
         public Movie? Selection { get; set; }
     }
 
-    private sealed record Movie(Guid Id, string Path, FileStream? Handle, RelayMovie? Relay = null)
+    private sealed record Movie(Guid Id, string Path, FileStream? Handle, RelayMovie? Relay = null, string? Saver = null)
     {
         public string Route => $"/media/{Id}";
         public PlaybackState? Playback { get; set; }
     }
-    public sealed record Grant(Guid MovieId, string Path, CancellationToken Revoked, RelayMovie? Relay);
+    public sealed record Grant(Guid MovieId, string Path, CancellationToken Revoked, RelayMovie? Relay, string? Saver);
     private readonly Dictionary<string, Grant> grants = new();
     private readonly Dictionary<string, (string Token, CancellationTokenSource Lifetime)> access = new();
 
+    private const int Capacity = 10;
     private const string Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private readonly Dictionary<string, Room> rooms = new();
     private readonly Dictionary<string, Room> membership = new();
@@ -64,6 +65,7 @@ public sealed partial class RoomManager(IHubContext<WatchRoomHub> hub, InternetS
                 if (code.Length != 6 || !rooms.TryGetValue(code, out var existing))
                     return "Invalid room code or room closed.";
                 room = existing;
+                if (room.Members.Count >= Capacity) return "Room full.";
                 if (room.Members.Values.Contains(name, StringComparer.OrdinalIgnoreCase))
                     return "That display name is already in use.";
             }
@@ -167,9 +169,11 @@ public sealed partial class RoomManager(IHubContext<WatchRoomHub> hub, InternetS
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var lifetime = new CancellationTokenSource();
         access.Add(id, (token, lifetime));
-        grants.Add(token, new Grant(movie.Id, movie.Path, lifetime.Token, movie.Relay));
+        grants.Add(token, new Grant(movie.Id, movie.Path, lifetime.Token, movie.Relay, movie.Saver));
         await hub.Clients.Client(id).SendAsync("MovieAvailable", Path.GetFileName(movie.Path),
             movie.Route, token);
+        if (movie.Saver != null)
+            await hub.Clients.Client(id).SendAsync("DataSaverAvailable", movie.Route);
         if (movie.Playback is not null)
         {
             var now = DateTimeOffset.UtcNow;

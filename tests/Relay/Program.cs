@@ -134,7 +134,7 @@ try
     foreach (var connection in new[] { other, third, fourth }) await connection.StartAsync(ct);
     await Approve(other, "two", Ticket(), true);
     await Approve(third, "three", Ticket(), true);
-    Check(await Join(fourth, "four", Ticket()) == "Room full.", "three guest cap");
+    await Approve(fourth, "four", Ticket(), true);
     await other.InvokeAsync("LeaveRoom", ct);
     Check(await host.InvokeAsync<string?>("SelectMovie", "anything.mp4", ct) != null, "cloud refuses disk paths");
     async Task Denied(Task invocation)

@@ -35,7 +35,18 @@ static class MediaEndpoint
                 }
                 return;
             }
-            await using var stream = File.OpenRead(grant.Path);
+            var path = grant.Path;
+            if (context.Request.Query["quality"] == "saver")
+            {
+                if (grant.Saver == null)
+                {
+                    context.Response.StatusCode = 404;
+                    return;
+                }
+                path = grant.Saver;
+            }
+            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+                FileShare.Read | FileShare.Delete, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
             await Results.File(stream, "application/octet-stream", enableRangeProcessing: true)
                 .ExecuteAsync(context);
         }

@@ -77,7 +77,11 @@ static class MediaPlayerService
             startInfo.ArgumentList.Add("--tls-verify=yes");
             startInfo.ArgumentList.Add("--no-access-references");
             startInfo.ArgumentList.Add("--no-ytdl");
-            startInfo.ArgumentList.Add("--network-timeout=15");
+            startInfo.ArgumentList.Add("--network-timeout=30");
+            startInfo.ArgumentList.Add("--cache=yes");
+            startInfo.ArgumentList.Add("--cache-secs=12");
+            startInfo.ArgumentList.Add("--cache-pause-wait=2");
+            startInfo.ArgumentList.Add("--demuxer-max-bytes=32MiB");
             if (sync is { Hosting: false })
             {
                 startInfo.ArgumentList.Add("--pause");

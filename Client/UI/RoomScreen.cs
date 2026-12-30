@@ -57,9 +57,11 @@ static class RoomScreen
     {
         AnsiConsole.WriteLine(peer == null ? $"Connecting to {ServerConnection.BaseUrl}" : "Connecting...");
         await using var connection = peer?.Connect(!hosting) ?? ServerConnection.Create(reconnect: !hosting);
+        await using var clock = new RoomClock(connection);
         bool cloud = peer != null || ServerConnection.Internet;
         var ticket = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
         var inbox = hosting && cloud ? new JoinInbox(connection) : null;
+        using var videos = new RoomVideo();
         await using var uploader = new HostMediaConnection();
         string? hostKey = null;
         if (cloud && hosting)
@@ -76,9 +78,10 @@ static class RoomScreen
         PlaybackSync? currentSync = null;
         connection.On<string, string, string>("MovieAvailable", (title, route, token) =>
         {
-            currentSync = new PlaybackSync(connection, route, hosting);
+            currentSync = new PlaybackSync(connection, route, hosting, clock);
             Interlocked.Exchange(ref incoming, new Movie(title, route, token, currentSync));
         });
+        connection.On<string>("DataSaverAvailable", route => currentSync?.OfferSaver(route));
         connection.On<PlaybackState>("PlaybackChanged", state => currentSync?.Receive(state));
         var ended = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.On<string, string, string[]>("RoomUpdated", (roomCode, host, members) =>
@@ -103,6 +106,7 @@ static class RoomScreen
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             await connection.StartAsync(timeout.Token);
+            await clock.StartAsync();
             if (cloud && !hosting) AnsiConsole.WriteLine("Waiting for host approval...");
             using var admission = new CancellationTokenSource(TimeSpan.FromSeconds(cloud ? 55 : 10));
             var failure = hosting
@@ -199,14 +203,52 @@ static class RoomScreen
                     notice = null;
                     if (path is not null && !ended.Task.IsCompleted)
                     {
-                        using var selectionTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                        using var selectionTimeout = new CancellationTokenSource();
+                        if (!cloud) selectionTimeout.CancelAfter(TimeSpan.FromSeconds(20));
                         if (cloud)
                         {
                             try
                             {
-                                if (service != null) await service.SelectAsync(roster!.Code, path);
+                                var quality = QualityMenu.Choose(roster!.Members.Length - 1, out var adaptive);
+                                string? saver = null;
+                                using var candidate = new RoomVideo();
+                                if (quality != null)
+                                {
+                                    AnsiConsole.WriteLine($"Preparing {quality.Name} once for all guests. Esc cancels.");
+                                    using var cancel = new CancellationTokenSource();
+                                    async Task<string> PrepareAsync(string original)
+                                    {
+                                        var main = await candidate.PrepareAsync(original, quality, cancel.Token);
+                                        if (adaptive && service != null && quality != Quality.Profiles[0])
+                                        {
+                                            AnsiConsole.WriteLine("Preparing Data Saver for slower guests...");
+                                            saver = await candidate.PrepareAsync(original, Quality.Profiles[0], cancel.Token);
+                                        }
+                                        return main;
+                                    }
+                                    var ready = PrepareAsync(path);
+                                    while (!ready.IsCompleted)
+                                    {
+                                        if (ended.Task.IsCompleted || Volatile.Read(ref reconnecting) != 0) cancel.Cancel();
+                                        var request = inbox?.Prompt;
+                                        if (request != shownPrompt && request != null) AnsiConsole.WriteLine(request);
+                                        shownPrompt = request;
+                                        if (Console.KeyAvailable)
+                                        {
+                                            var pressed = Console.ReadKey(true).Key;
+                                            if (pressed == ConsoleKey.Escape) cancel.Cancel();
+                                            else if (inbox != null) await inbox.HandleAsync(pressed);
+                                        }
+                                        await Task.WhenAny(ready, Task.Delay(150));
+                                    }
+                                    path = await ready;
+                                }
+                                selectionTimeout.CancelAfter(TimeSpan.FromSeconds(20));
+                                if (service != null) await service.SelectAsync(roster.Code, path, saver);
                                 else await uploader.SelectAsync(connection, path, selectionTimeout.Token);
+                                videos.ReplaceWith(candidate);
                             }
+                            catch (OperationCanceledException) { notice = "Preparation cancelled or timed out."; }
                             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.AspNetCore.SignalR.HubException)
                             {
                                 notice = $"Cannot share movie. {ex.Message}";
@@ -236,11 +278,20 @@ static class RoomScreen
                         : null;
                     var source = bridge?.Url ?? (cloud ? service?.MoviePath ?? uploader.LocalPath!
                         : ServerConnection.BaseUrl + movie.Route);
+                    movie.Sync.ObserveBuffering(false);
                     var playback = MediaPlayerService.PlayAsync(source, null,
                         stop.Token, movie.Sync, inbox);
                     while (!playback.IsCompleted && !ended.Task.IsCompleted && Volatile.Read(ref incoming) is null
                         && Volatile.Read(ref reconnecting) == 0 && (hosting || movie.Sync.Session == session))
+                    {
+                        if (movie.Sync.ShouldSwitch())
+                        {
+                            movie.Sync.SwitchToSaver();
+                            openedSession = 0;
+                            break;
+                        }
                         await Task.Delay(100);
+                    }
                     if (!playback.IsCompleted)
                         stop.Cancel();
                     notice = await playback;
@@ -272,7 +323,7 @@ static class RoomScreen
         }
         else AnsiConsole.MarkupLineInterpolated($"{(direct ? "LAN Code" : "Room code")}: [bold cyan]{roster.Code}[/]");
         AnsiConsole.WriteLine($"Host: {roster.Host}");
-        AnsiConsole.WriteLine($"Participants ({roster.Members.Length})");
+        AnsiConsole.WriteLine($"Participants ({roster.Members.Length}/10)");
         foreach (var member in roster.Members)
             AnsiConsole.WriteLine($"  {member}{(member == name ? " (you)" : "")}");
 

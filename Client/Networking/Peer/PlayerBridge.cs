@@ -25,7 +25,7 @@ internal sealed class PlayerBridge : IAsyncDisposable
         if (!movie.Route.StartsWith("/media/", StringComparison.Ordinal) ||
             !Guid.TryParseExact(movie.Route[7..], "D", out _))
             throw new InvalidDataException("Invalid media route.");
-        route = movie.Route;
+        route = movie.Route + (movie.Sync.UsingSaver ? "?quality=saver" : "");
         client = new HttpClient(peer?.Handler() ?? new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
         {
             BaseAddress = new Uri(peer?.Origin ?? origin),

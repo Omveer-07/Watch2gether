@@ -32,6 +32,7 @@ internal static class WindowsPlayer
         bool ready = false, paused = guest, busy = false, closed = false;
         string? message = null, prompt = null;
         var started = DateTime.UtcNow;
+        long lastSeek = -1000;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
 
         void Pause(bool value)
@@ -91,6 +92,7 @@ internal static class WindowsPlayer
                     if (inbox == null || !await inbox.HandleAsync(key)) Control(key);
                 }
                 if (closed) return;
+                if (guest) sync!.ObserveBuffering(video.IsBuffering);
                 if (!ready)
                 {
                     if ((DateTime.UtcNow - started).TotalSeconds > 25) Finish("Timed out opening the stream.");
@@ -106,8 +108,11 @@ internal static class WindowsPlayer
                     if (!video.IsBuffering)
                     {
                         double target = state.PositionAt(DateTimeOffset.UtcNow);
-                        if (Math.Abs(target - position) > (hold ? 0.1 : 0.5))
+                        if (Math.Abs(target - position) > (hold ? 0.1 : 0.3) && Environment.TickCount64 - lastSeek >= 750)
+                        {
                             video.Position = TimeSpan.FromSeconds(target);
+                            lastSeek = Environment.TickCount64;
+                        }
                     }
                     if (hold != paused) Pause(hold);
                 }

@@ -151,10 +151,10 @@ internal sealed class PeerHost : IAsyncDisposable
     }
 
     // Only the local UI has access to this method. No remote hub method accepts a file path.
-    public async Task SelectAsync(string code, string path)
+    public async Task SelectAsync(string code, string path, string? saver = null)
     {
         var rooms = app.Services.GetRequiredService<RoomManager>();
-        await rooms.SelectOnDeviceAsync(code, path);
+        await rooms.SelectOnDeviceAsync(code, path, saver);
         MoviePath = path;
     }
 

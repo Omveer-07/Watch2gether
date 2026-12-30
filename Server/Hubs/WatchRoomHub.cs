@@ -11,6 +11,8 @@ public sealed class WatchRoomHub(RoomManager rooms, InternetSettings settings, I
         return base.OnConnectedAsync();
     }
 
+    public DateTimeOffset Clock() => DateTimeOffset.UtcNow;
+
     public string Ping() => "Pong";
 
     public Task<string?> HostRoom(string name)

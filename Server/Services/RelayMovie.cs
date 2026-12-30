@@ -33,6 +33,9 @@ public sealed class RelayMovie(long length) : IDisposable
         {
             using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, closed.Token);
             using var ws = await context.WebSockets.AcceptWebSocketAsync();
+            // Synchronized viewers often request identical offsets. At most 8 x 256 KiB,
+            // scoped to this authenticated producer and discarded on disconnect.
+            var recent = new Queue<(long Offset, byte[] Data)>();
             while (!lifetime.IsCancellationRequested)
             {
                 Read? read = null;
@@ -42,6 +45,16 @@ public sealed class RelayMovie(long length) : IDisposable
                 catch (OperationCanceledException) when (!lifetime.IsCancellationRequested) { }
                 if (read?.Token.IsCancellationRequested == true) continue;
 
+                if (read != null)
+                {
+                    var hit = recent.FirstOrDefault(b => b.Offset == read.Offset && b.Data.Length == read.Count);
+                    if (hit.Data != null)
+                    {
+                        read.Reply.TrySetResult(hit.Data);
+                        continue;
+                    }
+                }
+
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
                 deadline.CancelAfter(TimeSpan.FromSeconds(8));
                 try
@@ -50,7 +63,12 @@ public sealed class RelayMovie(long length) : IDisposable
                     await ws.SendAsync(header, WebSocketMessageType.Binary, true, deadline.Token);
                     byte[] result = new byte[read?.Count ?? 1];
                     await RelayWire.ReceiveAsync(ws, result, deadline.Token);
-                    read?.Reply.TrySetResult(result);
+                    if (read != null)
+                    {
+                        if (recent.Count == 8) recent.Dequeue();
+                        recent.Enqueue((read.Offset, result));
+                        read.Reply.TrySetResult(result);
+                    }
                 }
                 catch
                 {

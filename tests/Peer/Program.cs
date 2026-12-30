@@ -16,7 +16,7 @@ static void Check(bool value, string label)
     Console.WriteLine("PASS " + label);
 }
 
-using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(50));
+using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(150));
 var ct = deadline.Token;
 await using var first = await PeerHost.StartAsync(false, true);
 await using var second = await PeerHost.StartAsync(false, true);
@@ -185,6 +185,7 @@ try
         var error = await play.WaitAsync(ct);
         Check(error == null && reached.Task.IsCompleted, "Windows guest playback and synchronized seek " + error);
     }
+    await GroupTest.Run(second, other, room2, path, args.ElementAtOrDefault(1), ct);
     await host.InvokeAsync("LeaveRoom", ct);
     Check((await http.GetAsync(movie.Route, ct)).StatusCode == HttpStatusCode.Forbidden, "room revocation");
     Check(await other.InvokeAsync<string>("Ping", ct) == "Pong", "second room unaffected");

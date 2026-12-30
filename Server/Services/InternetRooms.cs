@@ -27,11 +27,11 @@ public sealed partial class RoomManager
             if (!rooms.TryGetValue(code, out var room)) return "Invalid room code or room closed.";
             if (room.Members.Values.Contains(name, StringComparer.OrdinalIgnoreCase))
                 return "That display name is already in use.";
-            if (room.Members.Count >= 4) return "Room full.";
+            if (room.Members.Count >= Capacity) return "Room full.";
             if (room.Tickets.TryGetValue(ticket, out var previous) &&
                 previous.Name == name && previous.Until > DateTimeOffset.UtcNow)
                 return await AdmitAsync(room, id, name, ticket);
-            if (requests.Values.Count(p => p.Room == room) >= 6) return "Too many pending requests.";
+            if (requests.Values.Count(p => p.Room == room) >= Capacity - 1) return "Too many pending requests.";
             pending = new Pending(room, name, new(TaskCreationOptions.RunContinuationsAsynchronously));
             requests.Add(requestId, pending);
         }
@@ -63,7 +63,7 @@ public sealed partial class RoomManager
 
     private async Task<string?> AdmitAsync(Room room, string id, string name, string ticket)
     {
-        if (room.Members.Count >= 4) return "Room full.";
+        if (room.Members.Count >= Capacity) return "Room full.";
         if (room.Members.Values.Contains(name, StringComparer.OrdinalIgnoreCase))
             return "That display name is already in use.";
         await AddMemberAsync(room, id, name);

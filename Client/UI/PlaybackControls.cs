@@ -22,11 +22,12 @@ static class PlaybackControls
                 var volume = await ipc.SendAsync(token, "get_property", "volume");
 
                 bool buffering = false;
-                if (sync is not null && position.ValueKind == JsonValueKind.Number)
+                if (sync is not null)
                 {
                     buffering = (await ipc.SendAsync(token, "get_property", "paused-for-cache")).ValueKind == JsonValueKind.True;
+                    if (guest) sync.ObserveBuffering(buffering);
                     var seeking = await ipc.SendAsync(token, "get_property", "seeking");
-                    if (seeking.ValueKind != JsonValueKind.True || buffering)
+                    if (position.ValueKind == JsonValueKind.Number && (seeking.ValueKind != JsonValueKind.True || buffering))
                         await sync.UpdateAsync(ipc, position.GetDouble(), paused.ValueKind == JsonValueKind.True, buffering, token);
                 }
 
@@ -73,7 +74,7 @@ static class PlaybackControls
     // Return periodically so the display refreshes even when no key is pressed.
     private static async Task<ConsoleKey?> ReadKeyAsync(CancellationToken token)
     {
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < 2; i++)
         {
             if (Console.KeyAvailable)
             {

@@ -3,15 +3,15 @@ namespace Watch2Gether.Server.Services;
 
 public sealed partial class RoomManager
 {
-    internal async Task SelectOnDeviceAsync(string code, string path)
+    internal async Task SelectOnDeviceAsync(string code, string path, string? saver)
     {
         await gate.WaitAsync();
         try
         {
             if (!rooms.TryGetValue(code, out var room))
                 throw new IOException("Room closed.");
-            var file = File.OpenRead(path);
-            await ReplaceAsync(room, new Movie(Guid.NewGuid(), path, file));
+            var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            await ReplaceAsync(room, new Movie(Guid.NewGuid(), path, file, Saver: saver));
         }
         finally { gate.Release(); }
     }

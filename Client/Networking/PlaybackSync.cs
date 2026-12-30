@@ -5,9 +5,33 @@ using Watch2Gether.Shared;
 namespace Watch2Gether.Client.Networking;
 
 // One instance per selected movie. Only the IPC loop talks to mpv.
-sealed class PlaybackSync(HubConnection connection, string route, bool hosting)
+sealed class PlaybackSync(HubConnection connection, string route, bool hosting, RoomClock? clock = null)
 {
     private PlaybackState? latest;
+    private volatile bool hasSaver;
+    private long stalledAt;
+    public bool UsingSaver { get; private set; }
+
+    public void OfferSaver(string availableRoute)
+    {
+        if (!hosting && availableRoute == route) hasSaver = true;
+    }
+
+    public void ObserveBuffering(bool stalled)
+    {
+        if (!stalled) Interlocked.Exchange(ref stalledAt, 0);
+        else Interlocked.CompareExchange(ref stalledAt, Environment.TickCount64, 0);
+    }
+
+    // Switch only at a fresh player open. A Range response must never mix files.
+    public bool ShouldSwitch()
+    {
+        long since = Interlocked.Read(ref stalledAt);
+        return hasSaver && !UsingSaver && since != 0 && Environment.TickCount64 - since >= 4000;
+    }
+
+    public void SwitchToSaver() => UsingSaver = true;
+
     private long sequence;
     private DateTimeOffset lastSeek;
     public bool Hosting => hosting;
@@ -16,8 +40,13 @@ sealed class PlaybackSync(HubConnection connection, string route, bool hosting)
     public void Receive(PlaybackState state)
     {
         if (!hosting && state.Route == route && state.Revision > (latest?.Revision ?? 0))
-            // The server sends the position at dispatch. Track elapsed time on this device.
-            Volatile.Write(ref latest, state with { Timestamp = DateTimeOffset.UtcNow });
+        {
+            var received = DateTimeOffset.UtcNow;
+            var sent = clock?.LocalTime(state.Timestamp, received) ?? received;
+            // Discard implausible offsets after a wall clock jump.
+            if (sent > received || received - sent > TimeSpan.FromSeconds(5)) sent = received;
+            Volatile.Write(ref latest, state with { Timestamp = sent });
+        }
     }
 
     public PlaybackState? GuestState => hosting ? null : Volatile.Read(ref latest);
@@ -27,7 +56,7 @@ sealed class PlaybackSync(HubConnection connection, string route, bool hosting)
         var state = latest;
         var now = DateTimeOffset.UtcNow;
         if (state is not null && state.Session != 0 && paused == state.Paused &&
-            buffering == state.Buffering && (now - state.Timestamp).TotalSeconds < 2 &&
+            buffering == state.Buffering && (now - state.Timestamp).TotalSeconds < 1 &&
             Math.Abs(position - state.PositionAt(now)) < 0.4)
             return;
         await PublishAsync(Math.Max(0, position), paused, buffering, true, token);
@@ -54,7 +83,7 @@ sealed class PlaybackSync(HubConnection connection, string route, bool hosting)
             return;
 
         var target = state.PositionAt(now);
-        var tolerance = hold ? 0.1 : 0.5;
+        var tolerance = hold ? 0.1 : 0.3;
         if (Math.Abs(target - position) > tolerance && (now - lastSeek).TotalSeconds >= 0.75)
         {
             await ipc.SendAsync(token, "seek", target, "absolute+exact");
@@ -76,7 +105,9 @@ sealed class PlaybackSync(HubConnection connection, string route, bool hosting)
         CancellationToken token)
     {
         var timestamp = DateTimeOffset.UtcNow;
-        await connection.InvokeAsync("UpdatePlayback", route, ++sequence, position, paused,
+        var transit = active && !paused && !buffering
+            ? Math.Min(0.75, (clock?.RoundTrip.TotalSeconds ?? 0) / 2) : 0;
+        await connection.InvokeAsync("UpdatePlayback", route, ++sequence, position + transit, paused,
             buffering, active, token);
         latest = new PlaybackState(route, sequence, active ? sequence : 0, position, paused, buffering, timestamp);
     }
