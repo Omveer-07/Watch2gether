@@ -1,7 +1,7 @@
 param(
     [string]$CloudUrl = $env:WATCH2GETHER_CLOUD_URL,
     [string]$OutputDirectory = 'artifacts',
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '0.4.2'
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '0.5.0'
 )
 
 $ErrorActionPreference = 'Stop'

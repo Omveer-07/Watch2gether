@@ -3,6 +3,8 @@ Choose Host Room, then Private LAN or Internet.
 K copies the LAN code. A copies the full LAN invitation.
 C copies the Internet invitation when available. V shows or hides invitations.
 Share privately. Friends choose Join Room. Verify guests before pressing Y.
-Press M to select a movie from Downloads, P to play and L to leave.
+Invite up to nine guests. Press M to select a movie and quality, P to play and L to leave.
+Original needs no encoder. Auto and reduced qualities use mpv on the host.
+Encoding can take time and temporary disk space. Esc cancels preparation.
 Try H.264 MP4 for Windows playback. mpv is optional.
 Read README.md for network limits, installation and troubleshooting.

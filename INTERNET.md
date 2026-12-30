@@ -53,7 +53,10 @@ Single open-ended and suffix ranges work. Invalid or multiple ranges return
 416. The relay never writes media to disk and never accepts a client file path.
 It keeps a bounded request queue per movie. Each guest generates separate
 upstream traffic. High latency reduces throughput because each movie has one
-outstanding block at a time. No transcoding or quality downgrade is applied.
+outstanding block at a time. The host may pre-encode the selected quality.
+The relay reuses up to eight recent identical blocks per connected movie
+(2 MiB maximum) in RAM. Guest authorization and bandwidth limits still apply.
+The relay performs no encoding.
 
 TLS terminates at the trusted server. This is not end-to-end encryption.
 Range access permits an approved guest to save received bytes. Closing a room
@@ -64,7 +67,7 @@ cannot retract delivered media. Do not distribute media without permission.
 - The private host key is an operator capability shared with trusted hosts.
   There are no persistent user accounts. The key is checked for room creation.
   Only the creating connection controls selection and playback.
-- One host and three approved guests per room. Approval times out after 45 s.
+- One host and nine approved guests per room. Approval times out after 45 s.
   Membership is bound to the SignalR connection. A random 256-bit guest ticket
   allows a 60-second resume window after disconnect. Explicit leave invalidates
   it. Media grants are distinct per participant and rotate on rejoin or change.
@@ -114,7 +117,7 @@ hotspot behind CGNAT for one. Disable any VPN. Do not open participant ports.
       the code is needed in addition to a display name on the configured guest.
 - [ ] Play a host-only file. Confirm no local guest movie is needed. Verify
       seeking, independent volume, pause, late join, buffering and drift.
-- [ ] Add up to three guests and check that a fourth is refused.
+- [ ] Add up to nine guests and check that a tenth guest is refused.
 - [ ] Interrupt guest networking for 25 seconds and verify fresh playback.
 - [ ] Close the host and check the old code and HTTP grants stop working.
 - [ ] Measure upload, relay egress and buffering under realistic load.
