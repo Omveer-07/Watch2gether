@@ -1,20 +1,29 @@
-# 0.5.0 local regression measurements
+# Playback measurements for 0.5.0
 
-One Windows PC on loopback. The host and nine guest SignalR connections used
-one embedded TLS server. Nine separate headless mpv processes decoded the
-shared Data Saver clip through individual authenticated bridges. No screen
-or speaker latency was measured. These are single-run observations.
+We ran one host and nine guests on the same Windows PC. Each guest used
+its own SignalR connection, media token, loopback bridge and headless mpv
+process. All nine players decoded the same Data Saver file.
 
-| Metric | Observed |
-|---|---:|
-| Median of nine initial clock round trips | 5.18 ms |
-| Host invocation through receipt of all nine playback snapshots | 4.82 ms |
-| Nine HTTPS Range responses, including client setup and byte checks | 5,673,438 bytes in 50.5 ms |
-| Spread of nine player positions normalized by monotonic sample time after about 2.5 s | 0.3 ms |
+## What we measured
 
-The 12-second synthetic 1280 x 720, 24 fps clip with mono audio was 12,021,437 bytes.
-The 1080p ceiling did not upscale this source. Data Saver reduced this specific
-encoded file size by 94.8%. Savings are content and codec dependent.
+| Measurement | One local run |
+| --- | ---: |
+| Median initial round trip for the nine clock probes | 5.18 ms |
+| Time from the host update to all nine guests receiving it | 4.82 ms |
+| Nine HTTPS Range reads, including client setup and byte comparisons | 5,673,438 bytes in 50.5 ms |
+| Difference between the earliest and latest adjusted player positions | 0.3 ms |
+
+After about 2.5 seconds, the test read each player's position and adjusted
+for the time at which it took each sample. The 0.3 ms result describes
+those readings. It doesn't measure when frames appeared on a screen or
+when sound reached a speaker.
+
+## Encoding the sample
+
+The generated clip was 12 seconds long, 1280 x 720 at 24 fps, with mono
+audio. The original file was 12,021,437 bytes. The 1080p profile kept the
+720p source resolution. A different codec or scene can change both the
+output size and the time needed to encode it.
 
 | Profile | Bytes | Preparation time |
 |---|---:|---:|
@@ -23,20 +32,23 @@ encoded file size by 94.8%. Savings are content and codec dependent.
 | 720p | 3,376,124 | 1.50 s |
 | 1080p | 3,405,450 | 1.51 s |
 
-The suite also exercised a synthetic 180 ms delayed state, a simulated
-buffer stall and authorized fallback request, seat rejection, grant rotation
-and resume. Physical LAN, internet, real router traversal and nine separate
-devices under load remain pending.
+The tests also delayed a state update by 180 ms, simulated a buffering
+stall, requested the fallback file and checked that a reconnecting guest
+received a new token. The room refused an eleventh participant.
+
+We haven't verified these results on separate PCs, over the internet or
+through a physical router. Use the [two-PC checklist](../LAN-TEST.md)
+to check a real network.
 
 ## Reproduce on Windows
 
 Run at the repository root with .NET 10 and an encoding-capable mpv on PATH.
 
-~~~powershell
+```powershell
 New-Item -ItemType Directory -Force obj/peer-test
 mpv.exe --no-config --o=./obj/peer-test/sample.mp4 --ovc=libx264 --of=mp4 --vf=format=yuv420p 'av://lavfi:testsrc=size=320x180:rate=24:duration=12'
 mpv.exe --no-config --o=./obj/peer-test/motion.mp4 --ovc=libx264 --ovcopts=preset=ultrafast,crf=18 --of=mp4 --vf=format=yuv420p 'av://lavfi:testsrc2=size=1280x720:rate=24:duration=12'
 mpv.exe --no-config --o=./obj/peer-test/motion-audio.mp4 --ovc=libx264 --ovcopts=preset=ultrafast,crf=18 --oac=aac --of=mp4 --audio-file=av://lavfi:sine=frequency=330:duration=12 -- obj/peer-test/motion.mp4
 dotnet run --project tests/Peer -c Release -- obj/peer-test/sample.mp4 obj/peer-test/motion-audio.mp4
 .\scripts\Test-Relay.ps1 -Playback
-~~~
+```

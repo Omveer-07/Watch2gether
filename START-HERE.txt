@@ -1,10 +1,13 @@
-Open Watch2Gether.exe on each Windows x64 PC. No separate server is needed.
-Choose Host Room, then Private LAN or Internet.
-K copies the LAN code. A copies the full LAN invitation.
-C copies the Internet invitation when available. V shows or hides invitations.
-Share privately. Friends choose Join Room. Verify guests before pressing Y.
-Invite up to nine guests. Press M to select a movie and quality, P to play and L to leave.
-Original needs no encoder. Auto and reduced qualities use mpv on the host.
-Encoding can take time and temporary disk space. Esc cancels preparation.
-Try H.264 MP4 for Windows playback. mpv is optional.
-Read README.md for network limits, installation and troubleshooting.
+Open Watch2Gether.exe on each Windows x64 PC. For a first test, put an
+H.264 MP4 in Downloads on the host and choose Browse Local Movies.
+
+To watch together, choose Host Room. On the same Wi-Fi, choose Private LAN
+and press K to copy the code. Across networks, choose Internet and press C
+to copy the invitation. Share it privately.
+
+Your friend chooses Join Room and pastes what you sent. Verify their name,
+press Y to admit them, then M to pick a movie. Choose Original and press P.
+Space pauses, left and right seek, and up and down change your volume.
+
+Read README.md for controls and installation, LAN-TEST.md for local network
+checks and INTERNET.md for internet invitations and streaming quality.

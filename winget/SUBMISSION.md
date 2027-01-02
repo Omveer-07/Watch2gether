@@ -1,50 +1,80 @@
-# New package: Omveer.Watch2Gether version 0.5.0
+# Checking the WinGet package
 
-Target [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) on master.
-Copy only the three YAML files from this directory's
-`manifests/o/Omveer/Watch2Gether/0.5.0/` into the same path at the upstream root.
-Review the [contributor checklist](https://github.com/microsoft/winget-pkgs/blob/master/doc/FirstContribution.md)
-and complete any Microsoft CLA prompt personally. The 0.5.0 candidate includes the project MIT license.
+The repository contains manifests for `Omveer.Watch2Gether`. Generating
+or validating them locally doesn't publish a package. For the P2P
+prerelease, use the [PowerShell installer](../README.md#install-on-each-pc).
 
-## Publication hold
-
-The older public 0.2.0 archive used Windows separators, which WinGet refused.
-The new packager writes forward-slash ZIP names, checks them before manifest
-generation, and keeps Windows paths in NestedInstallerFiles. The 0.5.0 URL
-targets a testing prerelease. Hold submission for a stable build. Do not submit a PR until the public download has
-been tested. Direct rooms require no configured origin. Regenerate and revalidate the manifests after
-any change to the ZIP. Confirm there is no existing PR or package version.
-
-## Local verification
-
-Run from the Watch2Gether root. Use a clean Windows test environment with
-local manifests already enabled for the installation test.
+## Check the public source first
 
 ```powershell
-$dir = 'winget/manifests/o/Omveer/Watch2Gether/0.5.0'
-winget validate --manifest $dir
+winget source update --name winget
+winget search --id Omveer.Watch2Gether --exact --source winget
+winget show --id Omveer.Watch2Gether --exact --source winget --versions
+```
 
+Check [existing pull requests](https://github.com/microsoft/winget-pkgs/pulls?q=is%3Apr+Watch2Gether)
+and the upstream manifest tree before preparing a submission. Search open
+and closed requests. If an existing request covers the same version, follow
+that request.
+
+## Verify the archive
+
+Run from the repository root in PowerShell. The example uses the 0.5.0
+testing prerelease. For a stable release, use the matching tag and manifest
+directory. Always verify the actual download.
+
+```powershell
+$version = '0.5.0'
+$dir = "winget/manifests/o/Omveer/Watch2Gether/$version"
+$url = "https://github.com/Omveer-07/Watch2gether/releases/download/v$version/Watch2Gether-win-x64.zip"
+$zip = Join-Path $env:TEMP "Watch2Gether-$version-win-x64.zip"
+Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip
+Get-FileHash -Algorithm SHA256 -LiteralPath $zip
+Select-String -Path "$dir/Omveer.Watch2Gether.installer.yaml" -Pattern 'InstallerUrl|InstallerSha256'
+winget validate --manifest $dir
+```
+
+Compare both the URL and hash. Stop if either differs. Rebuilding a ZIP
+can change its hash even when the source version stays the same.
+`scripts/Package-Windows.ps1` generates matching manifests under its
+output directory. ZIP entry names use forward slashes. The nested Windows
+executable paths in the installer manifest use backslashes.
+
+## Test the local manifests
+
+Use a clean Windows test environment with local manifest installation
+enabled. An older PowerShell install can take precedence on PATH.
+
+```powershell
 winget install --manifest $dir
-# Open a new shell outside the repository
+```
+
+Open a new terminal outside the repository.
+
+```powershell
+where.exe watch2gether
+where.exe watch2gether-server
 watch2gether --version
 watch2gether --check-peer
 watch2gether-server
-# Stop the server with Ctrl+C
-winget list Watch2Gether
-# For the local manifest use the exact ID shown by winget list.
-winget uninstall --id 'ARP\User\X64\Omveer.Watch2Gether__DefaultSource' --exact
 ```
 
-## Proposed PR description
+Stop the server with Ctrl+C. Run `winget list Watch2Gether` and remove
+only the test installation using the exact ID the list shows.
 
-Adds Watch2Gether 0.5.0 for Windows x64 using the
-[official release](https://github.com/Omveer-07/Watch2gether/releases/tag/v0.5.0).
-The portable ZIP contains a self-contained .NET client and server.
-WinGet provides the two command aliases and uses Windows playback when mpv is absent.
+```powershell
+$id = Read-Host 'Test installation ID'
+winget uninstall --id $id --exact
+```
 
-- [ ] Checked for duplicate packages and pull requests.
-- [x] One package version with three manifest files.
-- [x] Passed winget validate and all three 1.28.0 JSON schemas.
-- [ ] Verify the published SHA-256 and install from the public URL.
-- [ ] Confirm both command aliases and native uninstall after publication.
-- [ ] Confirm contributor agreement status and request approval before submission.
+The server alias belongs to the WinGet manifest. The PowerShell installer
+uses the executable name `Watch2Gether.Server.exe`.
+
+## Submission files
+
+For a stable build, copy the version, installer and English locale YAML
+files into `manifests/o/Omveer/Watch2Gether/<version>/` in a checkout of
+[microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs). Leave
+the local `winget/` prefix out. Review the
+[contributor guide](https://github.com/microsoft/winget-pkgs/blob/master/doc/FirstContribution.md)
+and record the validation and install results with the proposed change.

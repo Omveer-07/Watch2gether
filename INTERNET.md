@@ -1,123 +1,133 @@
-# Optional relay rooms
+# Connecting across networks
 
-Direct hosting needs none of the configuration below.
+Start with **Host Room > Internet**. Watch2Gether starts a temporary HTTPS
+listener on the host PC. If it finds a public address, press **C** to copy
+the full invitation. Press **C** again to cycle through alternatives. Use
+**V** to inspect the addresses and compare fingerprints privately.
 
-## Availability and participant controls
+The guest chooses **Join Room** and pastes the complete invitation. A direct
+invitation starts with `W2G1|` and includes the room code, IP address, TCP port
+and certificate fingerprint. The guest checks the host certificate against
+that fingerprint. Send the invitation over a trusted channel. Display names
+are chosen by participants, so confirm who requested access before approving.
 
-No public Watch2Gether relay has been provisioned. The software works with a
-trusted operator's configured relay. Do not share copyrighted media without
-authorization. The operator can see the stream and room membership.
+The eight-character LAN code alone can't locate a host across the internet.
+There is no global room directory. A new room gets a new certificate, so
+discard old invitations.
 
-1. Configure the trusted relay origin on both PCs using WATCH2GETHER_CLOUD_URL.
-2. Choose **Settings > Optional cloud relay**. Check the displayed
-   HTTPS origin before entering any secret. The mode applies to this process.
-3. **Host Room** asks for your display name and the operator's host key.
-   Alternatively set WATCH2GETHER_HOST_KEY only in the host process.
-   Share the eight-character room code privately. Never send the key.
-4. The guest chooses **Join Room**, enters a name and the code. The host
-   confirms the request with **Y** or refuses with **N**, including during
-   playback. Display names are self-asserted. Verify the guest separately.
-5. Host **M** selects a movie, **P** starts it. In the terminal, **Space**
-   pauses or resumes, **Left/Right** seek, **Up/Down** adjust local volume.
-   Guest **Q** returns to the room and **P** rejoins. Host **Q** stops the
-   shared session. **L** leaves the room. Losing the host closes the room.
+## If the guest can't connect
 
-For an operator-managed build, set the public relay origin when packaging
-to avoid client configuration. The origin is public information.
+Run `watch2gether --check-peer` on the host. This creates an encrypted room
+on the same PC. It checks the application without testing the router or the
+guest's path to the host.
 
-```powershell
-.\scripts\Package-Windows.ps1 -Version 0.3.0 -CloudUrl https://relay.example.org -OutputDirectory artifacts/configured
-```
+- **No Internet invitation.** The app checks for public IPv4 and IPv6
+  addresses. On compatible routers it requests a temporary TCP mapping
+  using PCP or NAT-PMP. If the router is behind another NAT, including
+  carrier-grade NAT, that mapping may still be private. Try a host on
+  another network or a reachable IPv6 address.
+- **Invitation exists but the connection times out.** An advertised address
+  doesn't prove that incoming traffic can reach it. Check the host firewall
+  for the app and the active network profile. Try the next address with **C**.
+  An IPv6 invitation requires IPv6 connectivity on the guest side too.
+- **Mapping lost or host restarted.** Rehost and send a fresh invitation.
+  The app renews temporary mappings while hosting and requests removal
+  when the host leaves.
+- **Both PCs are on the same network.** Follow the [LAN guide](LAN-TEST.md).
+  Some routers can't route a connection from inside the LAN back through
+  their own public address.
 
-Use your own domain. Never embed credentials. A test operator can also set
-WATCH2GETHER_CLOUD_URL to that HTTPS origin before launching the client,
-or put it alone on the first line of cloud-url.txt beside the executable.
-For a noninteractive connection check set WATCH2GETHER_SERVER to the HTTPS
-origin and run `watch2gether --check-server`. Do not include /watch or /relay.
-If no service is configured, local and LAN functionality remains available.
-
-## How it works
-
-A single ASP.NET Core relay owns one global room namespace. Both endpoints
-connect outward over TCP 443, including on typical NAT and CGNAT connections.
-Networks that block WebSocket upgrades can prevent access. No direct peer
-connection or inbound connection to a participant is required.
-
-SignalR handles room events and authoritative playback state. The host opens
-only the selected file and plays it locally. It sends the filename and size
-and waits on a separate authenticated WSS connection. For each requested
-range the server sends a 12-byte binary offset/count header in network byte
-order and the host returns at most 256 KiB of unchanged media. Zero count
-is a heartbeat. Guests receive authenticated HTTPS 200, 206 or HEAD responses.
-Single open-ended and suffix ranges work. Invalid or multiple ranges return
-416. The relay never writes media to disk and never accepts a client file path.
-It keeps a bounded request queue per movie. Each guest generates separate
-upstream traffic. High latency reduces throughput because each movie has one
-outstanding block at a time. The host may pre-encode the selected quality.
-The relay reuses up to eight recent identical blocks per connected movie
-(2 MiB maximum) in RAM. Guest authorization and bandwidth limits still apply.
-The relay performs no encoding.
-
-TLS terminates at the trusted server. This is not end-to-end encryption.
-Range access permits an approved guest to save received bytes. Closing a room
-cannot retract delivered media. Do not distribute media without permission.
-
-## Limits and recovery
-
-- The private host key is an operator capability shared with trusted hosts.
-  There are no persistent user accounts. The key is checked for room creation.
-  Only the creating connection controls selection and playback.
-- One host and nine approved guests per room. Approval times out after 45 s.
-  Membership is bound to the SignalR connection. A random 256-bit guest ticket
-  allows a 60-second resume window after disconnect. Explicit leave invalidates
-  it. Media grants are distinct per participant and rotate on rejoin or change.
-- Interrupted guest transports retry after delays of 0, 2, 5, 10, 10 and 10 s.
-  Rejoin obtains a fresh grant and a playback snapshot. Host buffering holds
-  the guest. A lagging player seeks toward the host state. Long failures can
-  require P or a manual rejoin. Host signaling loss closes the room. The
-  separate media socket reconnects while the room remains active.
-- Defaults are 10 rooms, 240 minutes per room, expiration checks every 5 s,
-  40 Mbps aggregate media pacing, 240 HTTP requests per minute per IP,
-  20 admissions per minute per IP and 600 other hub calls per minute per IP.
-  Guests behind a shared NAT may share limits. A throughput cap does not
-  replace monitoring total monthly transfer. The relay needs enough egress
-  and the host needs enough upload for all guests.
-- Rooms and tickets are in memory. Restarting the service clears all rooms.
-  Scaling beyond one instance requires shared routing and state.
-
-## Operator and test instructions
-
-The source repository contains `deployment/README.md`, Dockerfile, Compose,
-Caddyfile, a systemd unit and .env.example. Use the deployment guide on a
-dedicated Linux host after approval. Use a public relay only after a staged
-test and restrict access to trusted hosts. Keep port 5178 private.
-
-From the source root on Windows run:
+If you control a router with public IPv4, you can forward a TCP port to the
+host manually. For example, forward external TCP 25178 to TCP 25178 on the
+host's private address. Allow that port for the app in the host firewall.
+Run the following in the same PowerShell window you'll use to host.
 
 ```powershell
-dotnet build Watch2Gether.slnx -c Release
-.\scripts\Test-Connection.ps1
-.\scripts\Test-Relay.ps1
-.\scripts\Test-Relay.ps1 -Playback -Expiry
+$env:WATCH2GETHER_PEER_PORT = '25178'
+$publicIP = Read-Host 'Public IPv4 address of your router'
+$env:WATCH2GETHER_PUBLIC_ENDPOINT = "${publicIP}:25178"
+watch2gether
 ```
 
-Playback tests need mpv with lavfi and MPEG-4 encoding. To exercise the
-reverse proxy set W2G_TEST_CADDY to an absolute Caddy executable path before
-running the test. The test uses loopback, a temporary certificate pinned in
-the test client, and no permanent certificate trust changes.
+Choose **Internet**. The manual public endpoint skips automatic router
+mapping. The local port must be between 1024 and 65535. Close that shell
+and remove any manual forwarding and firewall rules when finished. Never
+expose the separate LAN server's plain HTTP port to the internet.
 
-## Physical checks still pending
+## Choosing a quality
 
-Use LAN-TEST.md for the separate LAN checklist. For internet testing use a
-trusted staged relay and two PCs on different networks, ideally a mobile
-hotspot behind CGNAT for one. Disable any VPN. Do not open participant ports.
+Every direct guest receives a separate stream. For example, a 4 Mbps movie
+sent to five guests needs about 20 Mbps of host upload before overhead.
+A guest can start watching without downloading the entire file first.
 
-- [ ] Test server connectivity from both clients over HTTPS.
-- [ ] Create a room and reject one request. Rejoin with approval. Verify only
-      the code is needed in addition to a display name on the configured guest.
-- [ ] Play a host-only file. Confirm no local guest movie is needed. Verify
-      seeking, independent volume, pause, late join, buffering and drift.
-- [ ] Add up to nine guests and check that a tenth guest is refused.
-- [ ] Interrupt guest networking for 25 seconds and verify fresh playback.
-- [ ] Close the host and check the old code and HTTP grants stop working.
-- [ ] Measure upload, relay egress and buffering under realistic load.
+Choose **Original** to stream the existing file. For a smaller stream the
+host needs an mpv build with libx264 and AAC encoding. Run
+`watch2gether --find-mpv` to check which executable the app finds. To install
+mpv separately with WinGet, use `winget install --id shinchiro.mpv --exact`.
+
+| Profile | Maximum size | Video rate limit |
+| --- | --- | ---: |
+| Data Saver | 640 x 360 | 500 kbps |
+| 480p | 854 x 480 | 1,000 kbps |
+| 720p | 1280 x 720 | 2,200 kbps |
+| 1080p | 1920 x 1080 | 4,500 kbps |
+
+The encoder preserves aspect ratio and avoids upscaling. Allow another
+96 kbps for audio per guest. These rates are estimates for planning. Seeking
+can cause bursts. Re-encoding can lose subtitles, extra audio tracks and HDR
+information, and some originals are already smaller than the encoded copy.
+
+**Auto** asks for your available upload speed and expected guest count.
+It divides 80% of that upload budget among the guests and picks the highest
+profile that fits. It falls back to Data Saver if none fit. Enter the number
+you expect, including friends who will join later.
+
+In direct rooms, Auto also prepares a Data Saver copy if it picked a higher
+profile. After four continuous seconds of reported buffering, the affected
+guest reopens the smaller file and catches up to the host. Playback may
+pause briefly during the change. Quality stays lower for that selection.
+Fixed profiles don't switch automatically.
+
+The host prepares each copy once, before playback. Allow time and temporary
+disk space for the whole movie. Press **Esc** to cancel preparation.
+Watch2Gether removes temporary copies on replacement or normal exit. After
+a crash, check for leftover `watch2gether-` folders under `%TEMP%`.
+
+## Test across two networks
+
+Keep the movie on the host PC only. Put the guest on a different network,
+such as a phone hotspot. Join using the full Internet invitation. Check
+that declining a request blocks access, then try again and approve it.
+Play, pause and seek. Have another guest join partway through and check
+that playback starts near the host position. Disconnect a guest briefly
+and check that playback resumes. Finally, close the room and confirm the
+old invitation no longer works.
+
+## Using a private relay
+
+If neither network accepts inbound connections, you can use a relay you
+trust. Watch2Gether never switches to a relay automatically. The operator
+can see room membership and media because TLS ends at the relay.
+
+Both participants need the same HTTPS origin. Replace the example with
+the operator's address before starting the client.
+
+```powershell
+$env:WATCH2GETHER_CLOUD_URL = 'https://relay.example.org'
+watch2gether
+```
+
+You can also put the origin in `cloud-url.txt` next to the executable.
+The environment variable takes precedence. Use just the origin, without
+a path, query or embedded credentials.
+
+1. On both PCs, select **Settings > Optional cloud relay**. Check the origin.
+2. Choose **Host Room** and enter the operator's host key when prompted.
+   Hosts can also set `WATCH2GETHER_HOST_KEY` in their own process. Never
+   share this key with guests.
+3. Give guests the eight-character relay room code. They choose **Join Room**
+   on the same relay. Approve each request as usual.
+
+The relay uses the initial quality only. It serves authorized byte ranges
+and keeps a small memory cache. Only share media you have permission to
+distribute. An admitted viewer can save the bytes they receive.

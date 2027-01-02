@@ -1,72 +1,62 @@
-# LAN verification | Windows x64 | 2026-12-28
+# Watching on the same network
 
-**Two physical PCs still need verification.** The local test used two SignalR clients on
-one Windows PC, a generated 60-second clip and headless mpv. The host used loopback
-and the guest used the address selected by LAN auto detection. The test harness used
-the live server, production playback synchronization and named pipe code. It did not
-exercise the interactive menus or send packets through a second network adapter.
+Use **Private LAN** for two PCs on the same home network. It starts an
+encrypted room inside the host app. The separate server described below
+has a different connection flow.
 
-## Local results
+## Try a direct room
 
-- The server bound 127.0.0.1 and the active Wi-Fi IPv4 address 192.168.1.9/24
-  on TCP 5178. The client received Pong on the LAN address.
-- Host creation, six-character code, invalid code rejection, join and movie selection passed.
-  The LAN client could neither host nor update shared playback.
-- A request without a credential returned HTTP 403. An authorized request for
-  bytes 200000 through 200255 returned HTTP 206 and 256 bytes.
-- Guest mpv reported the LAN HTTP media URL and decoded the generated clip.
-  Its working directory stayed empty. It had no separate movie copy, but the same
-  Windows account could access the host file. Physical guest isolation remains untested.
-- Sample host/guest positions in seconds were 0.85/0.60 playing, 0.85/0.85 paused,
-  18.00/18.00 after seeking, 18.80/18.70 after resume, and 19.65/19.70 after
-  deliberately introducing drift. These are individual samples.
-- After a guest WebSocket interruption SignalR reconnected. The harness rejoined,
-  received a new credential, verified the old one returned 403 and resumed at
-  20.65/20.65. Stop, host disconnection, room closure and access revocation passed.
-- A separate loopback relay rejected guest traffic for 25 seconds. Production
-  ServerConnection previously exhausted its retries after 17.1 seconds. With the
-  two additional retries it reconnected after 27.1 seconds and the harness joined
-  the existing room again. The published v0.2.0 client predates this change.
-- Firewall profiles were enabled. Wi-Fi was Public. Public application exceptions
-  existed for old and current source builds. No dedicated Private TCP 5178 rule
-  was found. A local request cannot prove remote inbound access. No firewall
-  commands or network profile changes were applied by the test harness.
+1. Put both PCs on the same trusted network. On each PC, open PowerShell
+   and run `watch2gether --version` and `watch2gether --check-peer`.
+   From an extracted ZIP, use `.\Watch2Gether.exe` in place of `watch2gether`.
+2. Put a short H.264 MP4 in Downloads on the host PC only. Start the app
+   on both PCs. If you changed modes, select **Settings > Direct P2P**.
+3. On the host, choose **Host Room > Private LAN** and press **K**.
+   On the guest, choose **Join Room** and paste the eight-character code.
+4. Verify the request on the host and press **Y**. Both PCs should show
+   the same people. Press **M**, select the clip, choose **Original** and
+   press **P**. The guest should see the movie without a local copy.
+5. Pause, seek and resume on the host. Change guest volume and check that
+   host volume stays the same. Disconnect the guest briefly, reconnect
+   and check that playback catches up. Leave on the host to close the room.
 
-## Two-PC checklist
+These are manual checks. Automated tests on one PC can't verify a physical
+Wi-Fi network.
 
-Extract the **LAN test ZIP** on both PCs. Open PowerShell inside the extracted
-Watch2Gether folder. Both machines need mpv. Run the following on each PC.
+## When discovery fails
 
-```powershell
-.\Watch2Gether.exe --find-mpv
-# Only if missing
-# winget install --id shinchiro.mpv --exact --source winget
-Get-NetConnectionProfile | Format-Table InterfaceAlias, NetworkCategory
-```
+Press **A** on the host and send the full LAN invitation privately. If this
+works, the guest can reach the host but multicast discovery failed. Discovery
+uses IPv4 multicast to `239.255.87.42` on UDP 46178. Wi-Fi client isolation,
+VPNs and multiple adapters can interfere.
 
-Use the same trusted home network. HTTP carries media and room credentials
-unencrypted. Keep router port forwarding off. If the host connection is Public,
-stop and confirm it is a trusted network before selecting Private in Windows
-network settings. Do not allow a Windows firewall prompt for public networks.
-Review existing Watch2Gether.Server Public allowances in Windows Defender
-Firewall with Advanced Security. A narrower rule does not revoke older rules.
+If the app offers only a same-PC invitation, check `ipconfig` on the host.
+Private LAN accepts loopback and the selected private IPv4 subnet. Check
+the Windows network profile with `Get-NetConnectionProfile`. Allow the
+host app on the intended private network. A local `--check-peer` success
+doesn't test that firewall path.
 
-### Host PC, Administrator PowerShell in the extracted folder
-
-This example uses the observed host IP. Check it again after changing networks.
-For an Ethernet host use the correct adapter instead of Wi-Fi.
+The direct host normally chooses a free TCP port. To test a known port,
+set `$env:WATCH2GETHER_PEER_PORT = '25178'` before launching the host.
+While the room is open, run this on the guest.
 
 ```powershell
-$nic = 'Wi-Fi'
-$hostIP = '192.168.1.9'
-if ((Get-NetConnectionProfile -InterfaceAlias $nic).NetworkCategory -ne 'Private') { throw 'Use a trusted Private network first.' }
-if (!(Get-NetIPAddress -InterfaceAlias $nic -AddressFamily IPv4 -IPAddress $hostIP -ErrorAction SilentlyContinue)) { throw 'Check the host IP with ipconfig.' }
-$guestIP = Read-Host 'Enter the guest IPv4 address from ipconfig on PC 2'
-New-NetFirewallRule -Name 'Watch2Gether-LAN-Test' -DisplayName 'Watch2Gether LAN Test' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 5178 -LocalAddress $hostIP -RemoteAddress $guestIP -Profile Private -Program (Resolve-Path .\Watch2Gether.Server.exe).Path
-Get-NetFirewallRule -Name 'Watch2Gether-LAN-Test' | Get-NetFirewallPortFilter
+$hostIP = Read-Host 'Host private IPv4 address'
+Test-NetConnection -ComputerName $hostIP -Port 25178
 ```
 
-### Host PC, normal PowerShell window 1
+A successful TCP check confirms reachability. You still need the invitation
+and host approval. Close the host shell to drop the temporary setting.
+
+## Separate LAN server
+
+Use this mode to test the standalone ASP.NET Core server or maintain an
+existing setup. It uses HTTP on a trusted LAN and six-character room codes.
+Keep it off the public internet. The server and host client must run on the
+same PC, with access to the same Downloads folder.
+
+Run the following commands from the extracted Windows package. In the first
+host terminal, start the server and note the printed guest address.
 
 ```powershell
 $env:WATCH2GETHER_LAN = 'auto'
@@ -74,43 +64,38 @@ $env:WATCH2GETHER_PORT = '5178'
 .\Watch2Gether.Server.exe
 ```
 
-Check that Guest address matches the host IP used in the rule. If necessary
-stop with Ctrl+C, set the LAN variable to the host IPv4 address and restart.
+For a specific adapter, replace `auto` with its private IPv4 address.
+Without `WATCH2GETHER_LAN`, the server listens on loopback only.
 
-### Host PC, normal PowerShell window 2
+In a second host terminal, run `.\Watch2Gether.exe` and choose
+**Settings > Local / LAN host**, then **Host Room**. The menu uses
+`127.0.0.1:5178` for this mode.
 
-```powershell
-$env:WATCH2GETHER_SERVER = 'http://127.0.0.1:5178'
-.\Watch2Gether.exe --check-server
-.\Watch2Gether.exe
-```
-
-Choose Host Room, enter a name, note the code and press M. Pick an authorized
-movie from the host Downloads folder that does not exist on PC 2.
-
-### Guest PC, normal PowerShell
+On the guest PC, test the printed address.
 
 ```powershell
-$ip = '192.168.1.9'
+$ip = Read-Host 'Server private IPv4 address'
 $env:WATCH2GETHER_SERVER = "http://${ip}:5178"
-Test-NetConnection $ip -Port 5178
-Invoke-RestMethod $env:WATCH2GETHER_SERVER
+Test-NetConnection -ComputerName $ip -Port 5178
 .\Watch2Gether.exe --check-server
 .\Watch2Gether.exe
 ```
 
-Use the actual host IP. Expect TcpTestSucceeded True, the server greeting
-and Received Pong. If TCP fails, check both addresses, the host rule, network
-profiles and router client isolation. Choose Join Room and enter another name
-and the code. Confirm all of the following before marking physical testing complete.
+Select **Settings > LAN guest**, enter the host address with port 5178
+and choose **Join Room**. Enter the six-character code. The environment
+variable configures the diagnostic command. Launching the menu still
+starts in direct mode.
 
-- [ ] Both names appear. Host P starts guest playback without copying a file.
-- [ ] Host Space pauses and resumes, arrow keys seek, guest volume stays independent.
-- [ ] Disconnect only guest Wi-Fi for 25 seconds. Restore it and check rejoin
-      and playback position. If DHCP changes the guest IP, update the firewall rule.
-- [ ] Host Q then L stops playback and closes the room. The old code fails.
+If Windows blocks this test, an administrator can allow just the guest PC
+on the private profile. Run from the host's extracted folder.
 
-Stop the server with Ctrl+C. Remove only the test rule in Administrator PowerShell.
+```powershell
+$guestIP = Read-Host 'Guest private IPv4 address'
+New-NetFirewallRule -Name 'Watch2Gether-LAN-Test' -DisplayName 'Watch2Gether LAN Test' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 5178 -RemoteAddress $guestIP -Profile Private -Program (Resolve-Path .\Watch2Gether.Server.exe).Path
+```
+
+Stop the server with Ctrl+C. If you created the test rule, remove it from
+an administrator PowerShell window.
 
 ```powershell
 Remove-NetFirewallRule -Name 'Watch2Gether-LAN-Test'

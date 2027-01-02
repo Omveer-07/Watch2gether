@@ -1,57 +1,70 @@
-# Linux relay deployment
+# Running a private relay
 
-Run one instance per service hostname. All rooms and host sockets live in that
-process. A restart closes rooms. No movie volume, database, host network or
-public Kestrel port is needed. This is a private pilot configuration.
+Direct rooms work without this service. A relay is useful when the host
+can't accept inbound connections and both PCs can reach an HTTPS server
+you control. See [client setup](../INTERNET.md#using-a-private-relay).
 
-## Docker Compose on a Linux VPS
+Run one server process per hostname. Room membership, playback state and
+the host's media connection live in that process. A restart ends every room.
+The relay needs no database or movie directory.
 
-1. Use an updated Linux host with Docker Engine and Compose v2.17+.
-   Point a DNS A record at its public IP. Publish AAAA only if IPv6 works.
-   Permit inbound TCP 80 and 443 for Caddy and restrict management access.
-   Keep 5178 closed. Do not forward any port on participants' routers.
-2. Copy the project to the server. From its root, prepare the configuration
-   once. Do not replace an existing secret during upgrades.
+## Docker Compose
+
+Use the source checkout for this option. You need Docker Engine, Compose
+v2.17 or newer and a DNS name pointing to the Linux host. Publish an AAAA
+record only if IPv6 works. Allow TCP 80 and 443 for Caddy. Keep 5178 private.
+
+From the repository root, prepare the environment file once.
 
 ```sh
 cd deployment
 umask 077
-test ! -e .env && cp .env.example .env
-# Generate the value for WATCH2GETHER_HOST_KEY in a private terminal.
+test -e .env || cp .env.example .env
 openssl rand -hex 32
-# Set the key and W2G_DOMAIN (DNS name only) in the private file.
-nano .env
-chmod 600 .env
-docker compose config --quiet
-docker compose up -d --build
-docker compose ps
-curl --fail https://YOUR_DOMAIN/
 ```
 
-3. Expect the Watch2Gether server greeting. Verify a valid certificate and
-   run the Internet tests in INTERNET.md. Set the public client origin to
-   `https://YOUR_DOMAIN`. Keep the host key only on the VPS and approved
-   host machines. Never put it in a URL, image, guest package or Git.
-4. Use `docker compose down` to stop. Keep the certificate volumes.
-   Rebuild and recreate both services for upgrades. Roll back by rebuilding
-   the previous tested revision with the same private environment.
+Edit `.env` in a private terminal. Put the random value in
+`WATCH2GETHER_HOST_KEY` and set `W2G_DOMAIN` to the hostname alone,
+for example `relay.example.org`. Keep the key out of Git and guest
+installations. Anyone with the key can host rooms on this server.
 
-Caddy and the app share one Compose network namespace. Only Caddy accepts
-external connections. It manages TLS certificates, redirects HTTP, and
-proxies HTTPS and WSS to the loopback listener. Kestrel accepts a single
-trusted forwarding hop and requires an HTTPS scheme. Do not put an untrusted
-service in the same namespace. The Caddy admin API and access logging are
-off. Avoid logging authorization headers, SignalR query strings and media
-URLs. Docker administrators can read container environment variables.
+```sh
+chmod 600 .env
+docker compose config --quiet
+docker compose build --build-arg VERSION=0.5.0 relay
+docker compose up -d
+docker compose ps
+curl --fail https://relay.example.org/
+```
 
-## Native Linux alternative
+Replace the example hostname with yours. Expect `Watch2Gether server is running.`
+That response checks routing and TLS. Test a room and a seek separately
+to check WebSockets and media ranges.
 
-Install the ASP.NET Core 10 runtime and Caddy. Extract the framework-dependent
-Linux archive into /opt/watch2gether. Install watch2gether.service in
-/etc/systemd/system and put the filled .env.example at
-/etc/watch2gether/relay.env, owned by root with mode 600. Keep the proxy
-and cloud flags true. Use the supplied Caddyfile with the actual hostname
-in place of `{$W2G_DOMAIN}`. Keep the loopback port in sync.
+Caddy shares the relay container's network namespace. It handles TLS and
+forwards HTTPS and WebSocket traffic to `127.0.0.1:5178`. The supplied
+configuration trusts the local proxy. Keep other services out of that
+namespace. The Compose file fixes the internal port at 5178.
+
+To stop the services, run `docker compose down`. Keep the certificate
+volumes and private `.env` when upgrading. Rebuild from the desired revision
+and recreate the services. Changing the host key requires restarting the
+relay and distributing the replacement privately to hosts.
+
+## Native Linux service
+
+Use the Linux x64 server archive with the ASP.NET Core 10 runtime and Caddy.
+The Windows client stays on the participants' PCs.
+
+1. Extract the archive to `/opt/watch2gether`. Copy the included
+   `deployment/watch2gether.service` to `/etc/systemd/system/`.
+2. Copy `deployment/.env.example` to `/etc/watch2gether/relay.env`. Make
+   the file root-owned with mode 600. Set the host key as above. Leave
+   `WATCH2GETHER_CLOUD` and `WATCH2GETHER_PROXY` enabled.
+3. Install `deployment/Caddyfile` as `/etc/caddy/Caddyfile`. Replace
+   `{$W2G_DOMAIN}` with your hostname. Caddy runs separately and doesn't
+   inherit the relay service's environment file. Keep the proxy port and
+   `WATCH2GETHER_PORT` in sync.
 
 ```sh
 sudo systemctl daemon-reload
@@ -60,8 +73,15 @@ sudo caddy validate --config /etc/caddy/Caddyfile
 sudo systemctl restart caddy
 ```
 
-Use a dedicated VPS without untrusted local accounts. Run either native or
-Compose deployment. Rotate the key by replacing it and restarting the relay.
-Schedule OS and runtime patches, resource alerts and provider egress alerts.
-A throughput cap alone cannot guarantee a monthly bill. Budget for every guest.
-Only participants authorized to share and receive the media should use it.
+## Limits and privacy
+
+The sample settings allow 10 rooms with a four-hour lifetime and a shared
+40 Mbps outgoing media budget. Adjust `WATCH2GETHER_MAX_ROOMS`,
+`WATCH2GETHER_ROOM_MINUTES` and `WATCH2GETHER_MBPS` for your connection.
+A throughput limit doesn't cap your monthly transfer bill.
+
+The host sends requested blocks over an authenticated WebSocket at `/relay`.
+The server keeps up to eight recent blocks per connected movie in memory
+(up to 2 MiB) and can answer identical reads from that cache. Every guest
+still needs an individual media grant. The operator can inspect the stream.
+Keep request credentials, query strings and media URLs out of logs.
